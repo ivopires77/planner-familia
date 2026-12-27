@@ -28,12 +28,17 @@ export function parcelar(total, n, de = 1) {
 export const soma = l => l.reduce((t, x) => t + cent(x.amount), 0)
 export const visto = (quem, x) => quem === 'tudo' || (quem === 'casa') === x.shared
 
+// Gastos de uma conta ou cartão que a pessoa tirou do Resumo. O que entra de dinheiro continua contando.
+function foraDoResumo(d) {
+  const fontes = d.ligado?.hidden ?? []
+  return new Set(fontes.length ? d.banco.filter(b => b.entry_id && b.kind === 'gasto' && fontes.includes(b.source)).map(b => b.entry_id) : [])
+}
 export function resumo(d, m, quem) {
-  const l = d.lancamentos.filter(x => x.month === m && visto(quem, x)), de = k => soma(l.filter(x => x.kind === k))
+  const fora = foraDoResumo(d), todos = d.lancamentos.filter(x => x.month === m && visto(quem, x)), l = todos.filter(x => !fora.has(x.id)), de = k => soma(l.filter(x => x.kind === k))
   const entrou = de('entrada'), gastou = de('gasto'), guardou = de('guardar'), cat = {}
   for (const x of l) if (x.kind === 'gasto') cat[x.category] = (cat[x.category] ?? 0) + cent(x.amount)
   const falta = contasDoMes(d, m, quem).filter(c => c.tipo === 'conta' && !c.pago).reduce((t, c) => t + c.valor, 0)
-  return { lista: l, entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, sobrou: entrou - gastou - guardou, falta, categorias: Object.entries(cat).sort((a, b) => b[1] - a[1]) }
+  return { lista: l, oculto: soma(todos.filter(x => fora.has(x.id))), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, sobrou: entrou - gastou - guardou, falta, categorias: Object.entries(cat).sort((a, b) => b[1] - a[1]) }
 }
 export const fatura = (d, cartao, m) => soma(d.lancamentos.filter(x => x.card_id === cartao && x.month === m))
 export function contasDoMes(d, m, quem = 'tudo') {

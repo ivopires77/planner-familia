@@ -83,3 +83,11 @@ test('resumo do mês não conta a fatura nem a conta duas vezes', () => {
   assert.deepEqual(contasDoMes(d, m).map(c => [c.nome, c.valor, c.pago]), [['Água', 5000, false], ['Luz', 11010, true], ['Fatura N', 20000, false]])
   assert.equal(usoDoLimite(d, { category: 'Mercado', shared: true }, m), 20000)
 })
+
+test('conta tirada do resumo: gastos saem, entradas ficam', () => {
+  const m = '2027-01-01', e = (id, kind, amount) => ({ id, kind, amount, month: m, category: 'Outros', shared: false }), b = (entry_id, source, kind = 'gasto') => ({ entry_id, source, kind })
+  const d = { cartoes: [], faturas: [], contas: [], lancamentos: [e('1', 'gasto', 10), e('2', 'gasto', 20), e('3', 'entrada', 50), e('4', 'gasto', 5)], banco: [b('1', 'x'), b('2', 'y'), b('3', 'x', 'entrada'), b(null, 'x')], ligado: { hidden: ['x'] } }
+  const r = resumo(d, m, 'tudo')
+  assert.deepEqual([r.entrou, r.gastou, r.sobrou, r.oculto, r.lista.length, r.categorias[0][1]], [5000, 2500, 2500, 1000, 3, 2500])
+  assert.equal(resumo({ ...d, ligado: { hidden: [] } }, m, 'tudo').gastou, 3500)
+})

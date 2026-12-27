@@ -60,7 +60,8 @@ function telaResumo() {
   return `${topo(nomeMes(E.mes, { month: 'long', year: 'numeric' }), { tudo: 'O seu e o da casa', meu: 'Só o que é particular seu', casa: 'O que os dois dividem' }[E.quem])}${barraMes()}
     ${avisoBanco()}<section class="saldo"><small>${r.sobrou < 0 ? 'Faltou no mês' : 'Sobrou no mês'}</small><strong>${rs(r.sobrou)}</strong><dl><div><dt>Entrou</dt><dd>${rs(r.entrou)}</dd></div><div><dt>Gastou</dt><dd>${rs(r.gastou)}</dd></div><div><dt>Guardou</dt><dd>${rs(r.guardou)}</dd></div></dl>
       ${r.eventual ? `<p>${rs(r.eventual)} do que entrou é eventual. Sem isso: <b>${rs(r.sobrou - r.eventual)}</b></p>` : ''}
-      ${r.falta ? `<p>Ainda há ${rs(r.falta)} em contas a pagar. Depois delas: <b>${rs(r.sobrou - r.falta)}</b></p>` : ''}</section>
+      ${r.falta ? `<p>Ainda há ${rs(r.falta)} em contas a pagar. Depois delas: <b>${rs(r.sobrou - r.falta)}</b></p>` : ''}
+      ${r.oculto ? `<p>${rs(r.oculto)} em gastos do banco estão fora desta conta. Para mudar, abra Ajustes.</p>` : ''}</section>
     <div class="duas"><section class="cartao"><h2>Lançamentos</h2>${l.length ? `<ul>${l.map(linhaLancamento).join('')}</ul>` : '<p class="vazio">Nada lançado neste mês. Toque no + para começar.</p>'}</section>
     ${r.categorias.length ? `<section class="cartao"><h2>Para onde foi</h2>${r.categorias.map(([c, v]) => medida(c, v, r.gastou, rs(v))).join('')}</section>` : ''}</div>`
 }
@@ -109,11 +110,13 @@ function telaPlanos() {
       return `<button class="corpo meta" data-a="editar" data-t="economia" data-id="${s.id}">${medida(s.title, Math.min(g, v), v, `${rs(g)} de ${rs(v)}`)}<small>${g >= v ? 'Meta alcançada' : `Faltam ${rs(v - g)}`}${s.deadline ? ` · até ${fmt(s.deadline, { month: 'short', year: 'numeric' })}` : ''} · ${dono(s)}</small></button><div class="acoes"><button data-a="nova" data-v="guardar" data-id="${s.id}">Guardar</button><button data-a="nova" data-v="retirar" data-id="${s.id}">Retirar</button></div>` }).join('') || '<p class="vazio">Junte para uma viagem, uma reserva ou a casa.</p>'}
       <button class="largo" data-a="nova" data-v="economia">+ Meta de economia</button></section></div>`
 }
+const fontesDoBanco = () => E.ligado ? [...new Map(E.banco.filter(x => x.source).map(x => [x.source, `${x.source_name ?? 'Sem nome'} (${x.account === 'cartao' ? 'cartão' : 'conta'})`]))] : []
 const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join(' e ')))}
   <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-k="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>${seg('tema', 'modo', { claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }, tema.modo)}</section>
   <section class="cartao"><h2>Quem vê o quê</h2><p>Tudo o que você lança é só seu. Para dividir, marque <b>Da casa</b>: aí os dois veem e podem alterar.</p></section>
   <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras ficam em Para conferir até você lançar.</p><button data-a="aba" data-v="conferir">Abrir Para conferir</button>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p><button class="principal largo" data-a="ligar-banco">Ligar meu banco</button>'}
     ${E.ligado && !E.ligado.slot ? '<div class="acoes"><button data-a="ligar-banco">Trocar chaves</button><button data-a="desligar-banco">Desligar banco</button></div><p class="nota">Desligar apaga as chaves e a lista Para conferir. O que você já lançou continua.</p>' : ''}</section>
+  ${fontesDoBanco().length ? `<section class="cartao"><h2>O que entra no Resumo</h2><p class="nota">Desmarcado, os gastos lançados desta conta ou cartão saem do Resumo e do “Faltou no mês”. Nada é apagado, e eles continuam em Contas, Cartões e Planos.</p>${fontesDoBanco().map(([id, nome]) => `<label class="chave"><input type="checkbox" data-fonte="${esc(id)}" ${E.ligado.hidden?.includes(id) ? '' : 'checked'}><span>${esc(nome)}</span></label>`).join('')}</section>` : ''}
   ${E.regras.length ? `<section class="cartao"><h2>Regras por nome</h2><p class="nota">Valem para o que vem do banco. Para criar outra, abra uma compra em Para conferir.</p><ul>${E.regras.map(r => `<li class="item"><div class="corpo"><b>${esc(r.match)}</b><small>${r.kind === 'entrada' ? 'Entrada' : 'Gasto'} · ${esc(r.category)}${r.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}</small></div><button data-a="apagar" data-t="fin_rules" data-c="id" data-id="${r.id}">Apagar</button></li>`).join('')}</ul></section>` : ''}
   <section class="cartao"><h2>Avisos de vencimento</h2><p>Chegam pelo Google Agenda, às 9h. Cada um precisa ter conectado a própria agenda no planner.</p><a class="botao" href="../">Abrir o planner</a></section>
   <button class="perigo largo" data-a="sair">Sair da conta</button>`
@@ -322,6 +325,12 @@ document.addEventListener('submit', async ev => {
 document.addEventListener('input', ev => { if (janela.contains(ev.target)) ajustarForm() })
 document.addEventListener('change', async ev => {
   const i = ev.target, id = i.dataset.id
+  if (i.dataset.fonte) {
+    const f = i.dataset.fonte, l = (E.ligado.hidden ?? []).filter(x => x !== f)
+    i.disabled = true
+    try { await api.ocultar(E.eu.id, i.checked ? l : [...l, f]) } catch (e) { erro(e) }
+    return recarregar().catch(erro)
+  }
   if (!i.dataset.pagar) return
   i.disabled = true
   try {
