@@ -1,9 +1,9 @@
 // Liga cada pessoa ao próprio Google Agenda. O acesso do Google fica só no servidor.
-import { createClient } from 'npm:@supabase/supabase-js@2.95.0'
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0'
 import { planejar, executar } from './nucleo.js'
 
 const env = (n: string) => Deno.env.get(n) ?? ''
-const APP = env('APP_URL')
+const APP = env('APP_URL') || 'https://ivopires77.github.io/planner-familia/'
 const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
 const EVENTOS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 const cors = { 'Access-Control-Allow-Origin': APP ? new URL(APP).origin : 'null', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Vary': 'Origin' }
