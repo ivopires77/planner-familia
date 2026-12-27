@@ -22,6 +22,9 @@ const podeTarefa = t => t.owner_id === E.eu.id || (!t.private && (!t.assignee_id
 
 let relogio
 function avisar(m, erro) {
+  // Com a janela aberta, um aviso no rodapé ficaria escondido atrás dela.
+  const dentro = erro && janela.open && $('.erro-form[role]', janela)
+  if (dentro) { dentro.textContent = m; dentro.hidden = false; dentro.scrollIntoView({ block: 'center' }); return }
   const a = $('#aviso'); a.textContent = m; a.className = erro ? 'on erro' : 'on'
   clearTimeout(relogio); relogio = setTimeout(() => { a.className = '' }, erro ? 6000 : 3000)
 }
@@ -182,7 +185,7 @@ async function verCompra(c) {
   janela.innerHTML = `<form><h2>${esc(c.store)}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><p>${reais(c.total)} · ${fmt(c.date, { dateStyle: 'long' })}</p>
     <ul class="comprados">${itens.map(i => `<li>${esc(i.title)} <small>${esc(i.quantity)}</small></li>`).join('')}</ul>
     ${c.receipt_path.endsWith('.pdf') ? '' : `<img class="foto" src="${esc(url)}" alt="Nota fiscal de ${esc(c.store)}">`}
-    <a class="botao" href="${esc(url)}" target="_blank" rel="noopener">Abrir nota</a><button type="button" class="perigo largo" data-a="apagar-compra" data-id="${c.id}">Apagar compra e nota</button></form>`
+    <p class="erro-form" role="alert" hidden></p><a class="botao" href="${esc(url)}" target="_blank" rel="noopener">Abrir nota</a><button type="button" class="perigo largo" data-a="apagar-compra" data-id="${c.id}">Apagar compra e nota</button></form>`
   if (!janela.open) janela.showModal()
 }
 function telaFilhos() {
@@ -203,6 +206,7 @@ function telaAjustes() {
       <div class="seg" role="group" aria-label="Modo">${Object.entries({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }).map(([k, n]) => `<button data-a="tema" data-c="modo" data-v="${k}" aria-pressed="${tema.modo === k}">${n}</button>`).join('')}</div>
       <p class="nota">Vale só para este aparelho. No automático, segue o modo claro ou escuro do celular.</p></section>
     <section class="cartao"><h2>Google Agenda</h2><p>${E.google.conectado ? 'Conectada. Suas tarefas e as dos dois entram na sua agenda, com aviso no celular.' : 'Conecte para receber os avisos no iPhone. Cada um conecta a própria conta.'}</p>
+      ${E.google.erro ? `<p class="erro-form">${esc(E.google.erro)}</p>` : ''}
       ${E.google.conectado ? '<div class="acoes"><button data-a="sincronizar">Atualizar agora</button><button data-a="desconectar">Desconectar</button></div>' : '<button class="principal" data-a="conectar">Conectar Google Agenda</button>'}
       <p class="nota">Itens privados também vão para a sua agenda. Se você compartilha sua agenda do Google com alguém que pode editá-la, essa pessoa consegue vê-los por lá.</p></section>
     <section class="cartao"><h2>Quem usa</h2><p>${E.pessoas.map(p => esc(p.name)).join(' e ')}</p>
@@ -233,7 +237,7 @@ const campo = (n, html) => `<label>${n}${html}</label>`
 function abrir(titulo, form, corpo, { apagar, travado } = {}) {
   janela.innerHTML = `<form data-f="${form}"><h2>${titulo}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2>
     ${travado ? '<p class="nota">Só quem criou pode alterar este item.</p>' : ''}<fieldset ${travado ? 'disabled' : ''}>${corpo}
-    ${travado ? '' : `<button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-id="${apagar[1]}">Apagar</button>` : ''}`}</fieldset></form>`
+    <p class="erro-form" role="alert" hidden></p>${travado ? '' : `<button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-id="${apagar[1]}">Apagar</button>` : ''}`}</fieldset></form>`
   if (!janela.open) janela.showModal()
   ajustarForm()
 }
@@ -242,7 +246,8 @@ function formTarefa(t) {
   abrir(t.id ? 'Tarefa' : 'Nova tarefa', 'tarefa', `<input type="hidden" name="id" value="${esc(t.id)}">
     ${campo('O que é?', `<input name="title" maxlength="200" value="${esc(t.title)}" required>`)}
     <div class="duplo">${campo('Dia', `<input name="date" type="date" value="${t.date}" required>`)}${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', t.sphere)}${op('profissional', 'Profissional', t.sphere)}</select>`)}</div>
-    <div class="duplo">${campo('Começa', `<input name="start_time" type="time" value="${t.start_time?.slice(0, 5) ?? ''}">`)}${campo('Termina', `<input name="end_time" type="time" value="${t.end_time?.slice(0, 5) ?? ''}">`)}</div>
+    <div class="duplo">${campo('Começa', `<input name="start_time" type="time" value="${t.start_time?.slice(0, 5) ?? ''}">`)}${campo('Termina (opcional)', `<input name="end_time" type="time" value="${t.end_time?.slice(0, 5) ?? ''}">`)}</div>
+    <p class="erro-form" data-fim-errado hidden>O término precisa ser depois do início. Corrija ou apague o horário.</p>
     ${campo('Quem faz', `<select name="assignee_id">${op('', 'Os dois', t.assignee_id)}${E.pessoas.map(p => op(p.user_id, p.user_id === E.eu.id ? `${p.name} (eu)` : p.name, t.assignee_id)).join('')}</select>`)}
     ${campo('Avisar no celular', `<select name="remind_min">${[['', 'Não avisar'], [0, 'Na hora'], [10, '10 minutos antes'], [30, '30 minutos antes'], [60, '1 hora antes'], [1440, '1 dia antes']].map(([v, n]) => op(v, n, t.remind_min)).join('')}</select>`)}
     <p class="nota" data-semhora>Sem horário, o aviso chega às 20h do dia anterior.</p>
@@ -274,6 +279,7 @@ function formFilho(f) {
     ${campo('Nome', `<input name="name" maxlength="40" value="${esc(f.name)}" required>`)}${campo('Nascimento', `<input name="birth_date" type="date" max="${hoje()}" value="${f.birth_date ?? ''}">`)}
     ${campo('Anotações', `<textarea name="notes" rows="4" maxlength="2000" placeholder="Escola, alergias, tamanho de roupa…">${esc(f.notes)}</textarea>`)}`, { apagar: f.id && ['children', f.id] })
 }
+const maisUmaHora = h => h >= '23:00' ? '' : `${String(Number(h.slice(0, 2)) + 1).padStart(2, '0')}${h.slice(2, 5)}`
 function ajustarForm() {
   const f = $('form', janela), e = f?.elements, mostrar = (s, v) => { const x = $(s, f); if (x) x.hidden = !v }
   if (!f) return
@@ -282,6 +288,7 @@ function ajustarForm() {
     e.assignee_id.disabled = !!e.private?.checked
     e.end_time.disabled = !e.start_time.value
     if (!e.start_time.value) e.end_time.value = ''
+    mostrar('[data-fim-errado]', e.end_time.value && e.end_time.value <= e.start_time.value)
     mostrar('[data-ocupado]', e.private?.checked && e.start_time.value)
     mostrar('[data-semhora]', !e.start_time.value && e.remind_min.value !== '')
   }
@@ -344,7 +351,12 @@ document.addEventListener('click', async ev => {
   try { await acoes[b.dataset.a](b) } catch (e) { erro(e) } finally { b.disabled = false }
 })
 document.addEventListener('change', async ev => {
-  if (janela.contains(ev.target)) return ajustarForm()
+  if (janela.contains(ev.target)) {
+    // O iPhone preenche o término com a hora atual ao tocar no campo; ao mudar o início, acertamos para 1 hora depois.
+    const e = ev.target.form?.elements
+    if (ev.target.name === 'start_time' && e.end_time.value && e.end_time.value <= e.start_time.value) e.end_time.value = maisUmaHora(e.start_time.value)
+    return ajustarForm()
+  }
   if (ev.target.dataset.a === 'no-carrinho') {
     const i = E.itens.find(x => x.id === ev.target.dataset.id), in_cart = ev.target.checked
     try { await api.salvar('list_items', { id: i.id, in_cart }); i.in_cart = in_cart } catch (e) { erro(e) }
@@ -398,6 +410,7 @@ document.addEventListener('submit', async ev => {
   ev.preventDefault()
   const f = ev.target, b = $('button.principal, button:not([type=button])', f), d = Object.fromEntries(new FormData(f))
   if (b.disabled) return
+  const antigo = $('.erro-form[role]', f); if (antigo) antigo.hidden = true
   b.disabled = true
   try { await envios[f.dataset.f](d, f.elements) } catch (e) { erro(e) } finally { b.disabled = false }
 })

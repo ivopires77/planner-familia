@@ -10,6 +10,14 @@ const cors = { 'Access-Control-Allow-Origin': APP ? new URL(APP).origin : 'null'
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const ok = ({ data, error }: any) => { if (error) throw error; return data }
 class Aviso extends Error {}
+// Explica por que o Google recusou, para a pessoa saber o que corrigir.
+async function motivo(r: Response) {
+  const e = (await r.json().catch(() => null))?.error, razao = e?.errors?.[0]?.reason ?? e?.status ?? ''
+  console.error('Google recusou', r.status, razao, e?.message)
+  if (/accessNotConfigured|SERVICE_DISABLED/.test(razao) || /has not been used|is disabled/.test(e?.message ?? '')) return 'A Google Calendar API ainda não está ativa no projeto do Google que gerou a chave.'
+  if (/insufficient/i.test(razao)) return 'Faltou a permissão da agenda. Desconecte, conecte de novo e marque a caixinha.'
+  return `O Google Agenda recusou o pedido (${r.status}). Tente de novo em alguns minutos.`
+}
 
 const pedirToken = (p: Record<string, string>) => fetch('https://oauth2.googleapis.com/token', {
   method: 'POST', body: new URLSearchParams({ client_id: env('GOOGLE_CLIENT_ID'), client_secret: env('GOOGLE_CLIENT_SECRET'), ...p }),
@@ -32,7 +40,11 @@ async function sincronizar(c: any, familia: string) {
   const tarefas = await paginas(() => db.from('tasks').select('*').eq('household_id', familia).gte('date', desde).order('id'))
   const vinculos = await paginas(() => db.from('calendar_links').select('*').eq('user_id', c.user_id).gte('date', desde).order('task_id'))
   await executar(planejar(tarefas, vinculos, c.user_id, c.timezone),
-    (method: string, caminho: string, corpo?: unknown) => fetch(EVENTOS + caminho, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined }),
+    async (method: string, caminho: string, corpo?: unknown) => {
+      const r = await fetch(EVENTOS + caminho, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined })
+      if (!r.ok && ![404, 409, 410].includes(r.status)) throw new Aviso(await motivo(r))
+      return r
+    },
     async (t: any, hash: string) => { ok(await db.from('calendar_links').upsert({ user_id: c.user_id, task_id: t.id, date: t.date, hash })) },
     async (v: any) => { ok(await db.from('calendar_links').delete().eq('user_id', c.user_id).eq('task_id', v.task_id)) })
 }
@@ -74,7 +86,7 @@ Deno.serve(async req => {
       const token = meu && await acesso(meu)
       if (!token) return json({ conectado: false, eventos: [] })
       const r = await fetch(`${EVENTOS}?` + new URLSearchParams({ timeMin: b.de, timeMax: b.ate, singleEvents: 'true', orderBy: 'startTime', maxResults: '250' }), { headers: { Authorization: `Bearer ${token}` } })
-      if (!r.ok) throw new Error(`Google respondeu ${r.status}`)
+      if (!r.ok) return json({ conectado: true, eventos: [], erro: await motivo(r) })
       const nossos = /^fp[0-9a-f]{32}$/
       return json({ conectado: true, eventos: (await r.json()).items.filter((e: any) => !nossos.test(e.id) && e.start).map((e: any) => ({ titulo: e.summary ?? 'Sem título', dia_todo: !!e.start.date, inicio: e.start.date ?? e.start.dateTime, fim: e.end.date ?? e.end.dateTime })) })
     }
