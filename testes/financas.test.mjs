@@ -1,0 +1,85 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { A, B, C, criarBanco } from './banco.mjs'
+import { planejar } from '../supabase/functions/agenda/nucleo.js'
+import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes } from '../app/financas/contas.js'
+let como, fam
+const um = async (u, sql, p) => (await como(u, sql, p))[0]
+const lancar = (u, x) => um(u, `insert into fin_entries(${Object.keys(x)}) values(${Object.keys(x).map((_, i) => `$${i + 1}`)}) returning *`, Object.values(x))
+const gasto = { kind: 'gasto', title: 'X', category: 'Mercado', amount: 10, date: '2027-01-05', month: '2027-01-01' }
+before(async () => {
+  como = await criarBanco()
+  fam = (await um(A, `select create_household('F','A') id`)).id
+  await como(B, `select join_household($1,'B')`, [(await um(A, 'select invite_code from households')).invite_code])
+})
+after(() => como.fechar())
+
+test('cada um vê só o seu e o que é da casa', async () => {
+  const meu = await lancar(A, gasto), casa = await lancar(A, { ...gasto, shared: true })
+  assert.deepEqual((await como(B, 'select id from fin_entries')).map(x => x.id), [casa.id])
+  assert.equal((await como(B, 'update fin_entries set amount=1 where id=$1 returning id', [meu.id])).length, 0)
+  assert.equal((await como(B, 'delete from fin_entries where id=$1 returning id', [meu.id])).length, 0)
+  assert.equal((await como(B, 'update fin_entries set amount=20 where id=$1 returning id', [casa.id])).length, 1)
+  await assert.rejects(como(B, 'update fin_entries set shared=false where id=$1', [casa.id]), /row-level security/)
+  await assert.rejects(como(B, 'update fin_entries set owner_id=$1', [B]), /permission denied/)
+  await assert.rejects(lancar(B, { ...gasto, owner_id: A }), /permission denied/)
+  assert.equal((await como(A, 'update fin_entries set shared=false where id=$1 returning id', [casa.id])).length, 1)
+  assert.equal((await como(B, 'select id from fin_entries')).length, 0)
+  for (const [t, c, v] of [['fin_cards', 'name,closing_day,due_day', `'x',1,10`], ['fin_bills', 'title,category,amount,due_day,first_month', `'x','Casa',1,5,'2027-01-01'`], ['fin_savings', 'title,target', `'x',10`], ['fin_limits', 'category,amount', `'Casa',10`]]) {
+    await como(A, `insert into ${t}(${c}) values(${v})`)
+    assert.equal((await como(B, `select * from ${t}`)).length, 0, t)
+    await assert.rejects(como(A, `update ${t} set shared=true`), /permission denied/)
+  }
+})
+test('estranhos não veem nem lançam nada', async () => {
+  for (const t of ['fin_cards', 'fin_bills', 'fin_savings', 'fin_limits', 'fin_entries', 'fin_invoices']) {
+    assert.equal((await como(C, `select * from ${t}`)).length, 0)
+    await assert.rejects(como(null, `select * from ${t}`), /permission denied/)
+  }
+  await assert.rejects(lancar(C, gasto))
+  await assert.rejects(como(A, `select * from fin_due($1,'2027-01-01','2027-02-01')`, [fam]), /permission denied/)
+})
+test('pagamento e depósito seguem a conta, sem repetir nem usar o do outro', async () => {
+  const b = await um(A, `insert into fin_bills(shared,title,category,amount,due_day,first_month) values(true,'Luz','Casa',100,10,'2027-01-01') returning id`)
+  assert.equal((await lancar(B, { ...gasto, bill_id: b.id })).shared, true)
+  await assert.rejects(lancar(A, { ...gasto, bill_id: b.id }), /unique/)
+  const s = await um(A, `insert into fin_savings(title,target) values('Surpresa',500) returning id`), c = await um(A, `insert into fin_cards(name,closing_day,due_day) values('Meu',1,10) returning id`)
+  assert.equal((await lancar(A, { ...gasto, kind: 'guardar', saving_id: s.id, shared: true })).shared, false)
+  await assert.rejects(lancar(B, { ...gasto, kind: 'guardar', saving_id: s.id }), /não encontrada/)
+  await assert.rejects(lancar(B, { ...gasto, card_id: c.id }), /não encontrado/)
+  await assert.rejects(como(B, `insert into fin_invoices values($1,'2027-01-01','2027-01-10')`, [c.id]), /row-level security/)
+  const e = await lancar(A, { ...gasto, card_id: c.id })
+  await como(A, 'delete from fin_cards where id=$1', [c.id])
+  assert.equal((await um(A, 'select card_id from fin_entries where id=$1', [e.id])).card_id, null)
+  await assert.rejects(lancar(A, { ...gasto, amount: -5 }), /check/)
+})
+test('vencimentos vão para a agenda certa', async () => {
+  await como(A, `insert into fin_bills(shared,title,category,amount,due_day,remind_days,first_month) values(true,'Escola','Filhos',900,31,1,'2027-02-01'),(false,'Curso','Outros',50,5,0,'2027-02-01')`)
+  const l = await como.servidor(`select *, date::text date, start_time::text start_time from fin_due($1,'2027-01-15','2027-03-20')`, [fam])
+  assert.deepEqual(l.map(x => `${x.title} ${x.date} ${x.remind_min}`).sort(), ['Pagar: Curso 2027-02-05 0', 'Pagar: Curso 2027-03-05 0', 'Pagar: Escola 2027-02-28 1440'])
+  assert.equal(planejar(l, [], A, 'America/Sao_Paulo').gravar.length, 3)
+  const deB = planejar(l, [], B, 'America/Sao_Paulo').gravar
+  assert.deepEqual(deB.map(x => [x.e.summary, x.e.start.dateTime]), [['Pagar: Escola', '2027-02-28T09:00:00']])
+})
+test('faturas, parcelas e valores', () => {
+  const c = { closing_day: 28, due_day: 5 }, k = { closing_day: 5, due_day: 12 }
+  assert.deepEqual([faturaDe('2026-12-10', c), faturaDe('2026-12-28', c), faturaDe('2027-01-04', k), faturaDe('2027-01-05', k), faturaDe('2027-02-28', { closing_day: 31, due_day: 10 })],
+    ['2027-01-01', '2027-02-01', '2027-01-01', '2027-02-01', '2027-04-01'])
+  assert.deepEqual(parcelar(10000, 3).map(p => p.valor), [3334, 3333, 3333])
+  assert.deepEqual(parcelar(10000, 3, 3), [{ part: 3, valor: 3333 }])
+  assert.throws(() => parcelar(2, 3))
+  assert.deepEqual(['1.234,56', '1234.56', 'R$ 1.234', '10', '0,5'].map(lerValor), [123456, 123456, 123400, 1000, 50])
+  for (const v of ['', '0', '-5', 'abc', '1,234']) assert.throws(() => lerValor(v), v)
+  assert.equal(vencimento('2027-02-01', 31), '2027-02-28')
+  assert.equal(somarMes('2026-12-01', 1), '2027-01-01')
+})
+test('resumo do mês não conta a fatura nem a conta duas vezes', () => {
+  const m = '2027-01-01', e = (kind, amount, x = {}) => ({ kind, amount, month: m, category: 'Mercado', shared: true, owner_id: 'a', ...x })
+  const d = { cartoes: [{ id: 'c', name: 'N', due_day: 10, shared: true }], faturas: [], contas: [{ id: 'b1', title: 'Luz', amount: 100, due_day: 5, first_month: m, shared: true }, { id: 'b2', title: 'Água', amount: 50, due_day: 5, first_month: m, shared: true }],
+    lancamentos: [e('entrada', 1000), e('gasto', 200, { card_id: 'c' }), e('gasto', 110.1, { bill_id: 'b1', category: 'Casa' }), e('guardar', 100, { saving_id: 's' }), e('gasto', 30, { shared: false })] }
+  const r = resumo(d, m, 'casa')
+  assert.deepEqual([r.entrou, r.gastou, r.guardou, r.sobrou, r.falta], [100000, 31010, 10000, 58990, 5000])
+  assert.equal(resumo(d, m, 'meu').gastou, 3000)
+  assert.deepEqual(contasDoMes(d, m).map(c => [c.nome, c.valor, c.pago]), [['Água', 5000, false], ['Luz', 11010, true], ['Fatura N', 20000, false]])
+  assert.equal(usoDoLimite(d, { category: 'Mercado', shared: true }, m), 20000)
+})

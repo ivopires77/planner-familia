@@ -1,0 +1,7 @@
+.saldo{background:var(--forte);color:var(--sobre);border-radius:var(--r);padding:16px;margin-bottom:14px}.saldo>small,.saldo dt{color:inherit}.saldo>strong{display:block;font:700 2rem/1.2 ui-rounded,-apple-system,system-ui,"Segoe UI",sans-serif;letter-spacing:-.02em}
+.saldo dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}.saldo dt{font-size:.8rem}.saldo dd{margin:0;font-weight:650;font-size:.95rem}.saldo p{margin-top:12px;font-size:.9rem;border-top:1px solid color-mix(in srgb,var(--sobre) 35%,transparent);padding-top:10px}
+.valor,.saldo strong,.saldo dd{font-variant-numeric:tabular-nums}.valor{margin-left:auto;font-weight:650;white-space:nowrap;padding-left:6px}.mais-dinheiro{color:var(--forte)}.atraso{color:var(--erro)!important;font-weight:650}
+.duas{display:grid;gap:0 14px}@media(min-width:900px){.duas{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.medida{padding:8px 0}.medida .linha{display:flex;justify-content:space-between;gap:8px;font-size:.95rem}.medida .barra{margin:6px 0 4px}.barra .passou{background:var(--erro)}
+.cartao .item .corpo b{font-weight:600}.cartao h2{display:flex;justify-content:space-between;align-items:center;gap:8px}.cartao h2 button{font-size:.9rem;font-weight:600;color:var(--forte)}
+.etiqueta{white-space:nowrap;font-size:.75rem;font-weight:600;color:var(--p0)}button.meta{text-align:left;width:100%;display:block}.filtro-quem{margin-bottom:12px;display:flex}

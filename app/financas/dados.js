@@ -1,0 +1,66 @@
+// Mesma conta e mesma família do planner; aqui só entram as tabelas de finanças.
+import { SUPABASE_URL, SUPABASE_KEY } from '../config.js'
+import { hoje } from '../datas.js'
+import { mesDe, somarMes } from './contas.js'
+const ok = ({ data, error }) => { if (error) throw error; return data }
+const TABELAS = { cartoes: 'fin_cards', contas: 'fin_bills', economias: 'fin_savings', limites: 'fin_limits', lancamentos: 'fin_entries' }
+
+function real() {
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  // O banco devolve no máximo 1000 linhas por vez.
+  const todas = async (t, ...ordem) => {
+    const r = []
+    for (let i = 0; ; i += 1000) {
+      const p = ok(await ordem.reduce((q, o) => q.order(o), sb.from(t).select('*')).range(i, i + 999))
+      r.push(...p)
+      if (p.length < 1000) return r
+    }
+  }
+  return {
+    demo: false,
+    sessao: async () => ok(await sb.auth.getSession()).session?.user ?? null,
+    aoMudar: f => sb.auth.onAuthStateChange((ev, s) => setTimeout(() => f(ev, s?.user ?? null))),
+    entrar: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
+    sair: async () => { const { error } = await sb.auth.signOut({ scope: 'local' }); if (error) throw error },
+    carregar: async () => {
+      const [pessoas, faturas, ...l] = await Promise.all([sb.from('profiles').select('*').order('created_at').then(ok), todas('fin_invoices', 'card_id', 'month'), ...Object.values(TABELAS).map(t => todas(t, 'created_at', 'id'))])
+      return { pessoas, faturas, ...Object.fromEntries(Object.keys(TABELAS).map((k, i) => [k, l[i]])) }
+    },
+    criar: async (t, x) => ok(await sb.from(t).insert(x)),
+    mudar: async (t, filtro, campos) => { if (!ok(await sb.from(t).update(campos).match(filtro).select()).length) throw new Error('Este item não existe mais. Atualize a tela.') },
+    apagar: async (t, filtro) => ok(await sb.from(t).delete().match(filtro)),
+    sincronizar: async () => { const { data, error } = await sb.functions.invoke('agenda', { body: { acao: 'sincronizar' } }); if (error) throw error; return data },
+  }
+}
+
+function demonstracao() {
+  const m = mesDe(hoje()), dia = n => m.slice(0, 8) + String(n).padStart(2, '0')
+  let eu = 'p1', n = 1
+  const x = o => ({ id: `d${n++}`, owner_id: 'p1', shared: true, created_at: String(n).padStart(4, '0'), ...o })
+  const L = (kind, title, category, amount, d, o = {}) => x({ kind, title, category, amount, date: dia(d), month: m, card_id: null, bill_id: null, saving_id: null, group_id: null, part: 1, parts: 1, ...o })
+  const nubo = x({ name: 'Cartão azul', closing_day: 28, due_day: 5, remind_days: 1 }), meu = x({ name: 'Meu cartão', closing_day: 3, due_day: 10, remind_days: null, shared: false })
+  const luz = x({ title: 'Luz', category: 'Casa', amount: 210, due_day: 10, remind_days: 1, first_month: somarMes(m, -2), last_month: null })
+  const viagem = x({ title: 'Viagem de férias', target: 6000, deadline: `${Number(m.slice(0, 4)) + 1}-07-01` })
+  const b = {
+    pessoas: [{ user_id: 'p1', name: 'Pessoa 1' }, { user_id: 'p2', name: 'Pessoa 2' }],
+    fin_cards: [nubo, meu], fin_invoices: [], fin_savings: [viagem],
+    fin_bills: [luz, x({ title: 'Escola', category: 'Escola', amount: 890, due_day: 5, remind_days: 1, first_month: somarMes(m, -2), last_month: null }), x({ title: 'Internet', category: 'Casa', amount: 119.9, due_day: 30, remind_days: 1, first_month: somarMes(m, -2), last_month: null })],
+    fin_limits: [x({ category: 'Mercado', amount: 1200 }), x({ category: 'Lazer', amount: 250 })],
+    fin_entries: [L('entrada', 'Salário', 'Salário', 5200, 5), L('entrada', 'Salário', 'Salário', 3100, 6, { owner_id: 'p2', shared: false }), L('gasto', 'Mercado do mês', 'Mercado', 640.35, 7), L('gasto', 'Feira', 'Mercado', 86.5, 14, { owner_id: 'p2' }),
+      L('gasto', 'Luz', 'Casa', 204.77, 9, { bill_id: luz.id }), L('gasto', 'Pizza', 'Lazer', 98, 12, { card_id: nubo.id }), L('gasto', 'Cinema', 'Lazer', 180, 13), L('gasto', 'Presente surpresa', 'Outros', 150, 11, { shared: false, card_id: meu.id }), L('guardar', 'Viagem de férias', 'Economia', 400, 8, { saving_id: viagem.id }),
+      ...[0, 1, 2, 3].map(i => L('gasto', 'Carrinho de bebê', 'Filhos', 225, 2, { card_id: nubo.id, group_id: 'g', part: i + 1, parts: 4, month: somarMes(m, i) }))],
+  }
+  const vejo = l => l.filter(i => i.shared || i.owner_id === eu), bate = f => i => Object.entries(f).every(([k, v]) => i[k] === v)
+  return {
+    demo: true, trocar: () => { eu = eu === 'p1' ? 'p2' : 'p1' }, sessao: async () => ({ id: eu }), aoMudar() {},
+    carregar: async () => structuredClone({ pessoas: b.pessoas, faturas: b.fin_invoices, ...Object.fromEntries(Object.entries(TABELAS).map(([k, t]) => [k, vejo(b[t])])) }),
+    criar: async (t, l) => { for (const i of [l].flat()) {
+      const pai = b.fin_bills.find(p => p.id === i.bill_id) ?? b.fin_savings.find(p => p.id === i.saving_id)
+      b[t].push(x({ owner_id: eu, shared: false, card_id: null, bill_id: null, saving_id: null, group_id: null, part: 1, parts: 1, ...i, ...pai && { shared: pai.shared } }))
+    } },
+    mudar: async (t, f, campos) => { for (const i of vejo(b[t]).filter(bate(f))) Object.assign(i, campos) },
+    apagar: async (t, f) => { b[t] = b[t].filter(i => !bate(f)(i)) },
+    sincronizar: async () => ({}),
+  }
+}
+export const api = SUPABASE_URL ? real() : demonstracao()

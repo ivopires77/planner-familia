@@ -21,6 +21,7 @@ export async function criarBanco() {
     await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`)
     return (await tx.query(sql, p)).rows
   })
+  como.servidor = async (sql, p = []) => (await db.query(sql, p)).rows
   como.fechar = () => db.close()
   return como
 }
