@@ -8,10 +8,10 @@ const num = v => Number(v).toLocaleString('pt-BR')
 const AREAS = { pessoal: 'Pessoal', casal: 'Casal', familia: 'Família', filhos: 'Filhos' }
 const app = $('#app'), janela = $('#janela')
 
-const E = { eu: null, aba: 'semana', dia: hoje(), visao: 'semana', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
+const E = { eu: null, aba: 'semana', dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
   familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
 
-try { const v = localStorage.getItem('visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa na semana */ }
+try { const v = localStorage.getItem('agenda-visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa no mês */ }
 
 const pessoa = id => id ? E.pessoas.find(p => p.user_id === id)?.name ?? 'Alguém' : 'Os dois'
 const cor = id => id ? `p${E.pessoas.findIndex(p => p.user_id === id) + 1}` : 'p0'
@@ -87,14 +87,15 @@ function telaAgenda() {
   const sub = [E.visao === 'dia' ? fmt(de, { day: 'numeric', month: 'long', year: 'numeric' }) : E.visao === 'semana' ? `${fmt(de, { day: 'numeric', month: 'short' })} a ${fmt(ate, { day: 'numeric', month: 'short' })}` : '', tarefas.length ? `${feitas} de ${tarefas.length} feitas` : ''].filter(Boolean).join(' · ')
   const cartao = ({ d, itens }) => `<section class="dia ${d === h ? 'hoje' : ''}"><h2><span>${fmt(d, { weekday: 'long' })}</span><em>${fmt(d, { day: 'numeric' })}</em><button data-a="nova-tarefa" data-v="${d}" aria-label="Adicionar em ${fmt(d, { weekday: 'long' })}">+</button></h2>
     ${itens.length ? `<ul>${itens.map(x => x.x).join('')}</ul>` : '<p class="vazio">Livre</p>'}</section>`
+  const limite = E.visao === 'semana' ? 12 : 3
   const celula = ({ d, itens }) => `<button data-a="abrir-dia" data-v="${d}" class="${d === h ? 'hoje' : ''} ${d < de || d > ate ? 'fora' : ''}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${itens.length ? `${itens.length} ${itens.length > 1 ? 'itens' : 'item'}` : 'livre'}"><b>${data(d).getDate()}</b>
-    ${itens.slice(0, 3).map(x => `<span class="${x.c} ${x.feita ? 'feita' : ''}">${esc(x.n)}</span>`).join('')}${itens.length > 3 ? `<small>+${itens.length - 3}</small>` : ''}</button>`
+    ${itens.slice(0, limite).map(x => `<span class="${x.c} ${x.feita ? 'feita' : ''}">${E.visao === 'semana' && x.h ? `<i>${x.h.slice(0, 5)}</i> ` : ''}${esc(x.n)}</span>`).join('')}${itens.length > limite ? `<small>+${itens.length - limite}</small>` : ''}</button>`
   return `<header><div><h1 class="titulo-agenda">${titulo}</h1><p>${sub}</p></div>
       <div class="setas"><button data-a="mover" data-v="-1" aria-label="${nomes[0]}">‹</button><button data-a="mover" data-v="0">Hoje</button><button data-a="mover" data-v="1" aria-label="${nomes[1]}">›</button></div></header>
     <div class="filtros"><div class="seg" role="group" aria-label="Ver por">${Object.entries({ dia: 'Dia', semana: 'Semana', mes: 'Mês' }).map(([k, v]) => `<button data-a="visao" data-v="${k}" aria-pressed="${E.visao === k}">${v}</button>`).join('')}</div>
       ${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div>
-    ${E.visao === 'mes' ? `<div class="mes"><div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div><div class="grade">${porDia.map(celula).join('')}</div></div><p class="nota centro">Toque em um dia para abrir e adicionar tarefas.</p>`
-      : `<div class="dias ${E.visao === 'dia' ? 'um' : ''}">${porDia.map(cartao).join('')}</div>`}`
+    ${E.visao !== 'dia' ? `<div class="mes ${E.visao === 'semana' ? 'sete' : ''}"><div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div><div class="grade">${porDia.map(celula).join('')}</div></div><p class="nota centro">Toque em um dia para abrir e adicionar tarefas.</p>`
+      : `<div class="dias um">${porDia.map(cartao).join('')}</div>`}`
 }
 const horaLocal = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const noDia = (g, d) => g.dia_todo ? g.inicio <= d && d < g.fim : iso(new Date(g.inicio)) === d
@@ -286,7 +287,7 @@ const acoes = {
   aba: b => { E.aba = b.dataset.v; desenhar(); scrollTo(0, 0) },
   filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
   mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(E.visao, E.dia, Number(b.dataset.v)); return carregarPeriodo() },
-  visao: b => { E.visao = b.dataset.v; try { localStorage.setItem('visao', E.visao) } catch { /* só não lembra da escolha */ } return carregarPeriodo() },
+  visao: b => { E.visao = b.dataset.v; try { localStorage.setItem('agenda-visao', E.visao) } catch { /* só não lembra da escolha */ } return carregarPeriodo() },
   'abrir-dia': b => { E.visao = 'dia'; E.dia = b.dataset.v; scrollTo(0, 0); return carregarPeriodo() },
   ano: b => { E.ano += Number(b.dataset.v); desenhar() },
   'nova-tarefa': b => novaTarefa({ date: b.dataset.v, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', assignee_id: b.dataset.filho ? null : E.eu.id }),
