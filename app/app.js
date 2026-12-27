@@ -204,7 +204,7 @@ function telaAjustes() {
 // ---------- entrada ----------
 function telaEntrar(modo = 'entrar') {
   const t = { entrar: 'Entrar', cadastrar: 'Criar conta', recuperar: 'Enviar link', nova: 'Salvar senha' }
-  app.innerHTML = `<main class="entrada"><h1>Planner da família</h1><p>Metas e semana, juntos.</p><form data-f="${modo}">
+  app.innerHTML = `<main class="entrada"><img class="logo" src="logo.svg" alt="" width="88" height="88"><h1>Planner da família</h1><p>Metas e semana, juntos.</p><form data-f="${modo}">
     ${modo !== 'nova' ? '<label>E-mail<input name="email" type="email" autocomplete="email" required></label>' : ''}
     ${modo !== 'recuperar' ? `<label>${modo === 'nova' ? 'Nova senha' : 'Senha'}<input name="senha" type="password" minlength="8" autocomplete="${modo === 'entrar' ? 'current' : 'new'}-password" required></label>` : ''}
     <button class="principal">${t[modo]}</button></form>
