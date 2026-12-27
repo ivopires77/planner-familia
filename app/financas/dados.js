@@ -23,7 +23,7 @@ function real() {
     entrar: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
     sair: async () => { const { error } = await sb.auth.signOut({ scope: 'local' }); if (error) throw error },
     carregar: async () => {
-      const [pessoas, faturas, donos, banco, regras, ...l] = await Promise.all([sb.from('profiles').select('*').order('created_at').then(ok), todas('fin_invoices', 'card_id', 'month'), sb.from('fin_bank_owners').select('synced_at').then(ok), todas('fin_bank', 'date', 'id'), todas('fin_rules', 'created_at', 'id'), ...Object.values(TABELAS).map(t => todas(t, 'created_at', 'id'))])
+      const [pessoas, faturas, donos, banco, regras, ...l] = await Promise.all([sb.from('profiles').select('*').order('created_at').then(ok), todas('fin_invoices', 'card_id', 'month'), sb.from('fin_bank_owners').select('synced_at, slot').then(ok), todas('fin_bank', 'date', 'id'), todas('fin_rules', 'created_at', 'id'), ...Object.values(TABELAS).map(t => todas(t, 'created_at', 'id'))])
       return { pessoas, faturas, banco, regras, ligado: donos[0] ?? null, ...Object.fromEntries(Object.keys(TABELAS).map((k, i) => [k, l[i]])) }
     },
     criar: async (t, x) => ok(await sb.from(t).insert(x)),
@@ -31,8 +31,8 @@ function real() {
     apagar: async (t, filtro) => ok(await sb.from(t).delete().match(filtro)),
     lancar: async ({ ids, title, category, shared, card_id, desvio, extra }) => ok(await sb.rpc('fin_launch', { ids, new_title: title, new_category: category, is_shared: shared, card: card_id, month_shift: desvio, is_extra: extra })),
     marcar: async (ids, x) => ok(await sb.from('fin_bank').update(x).in('id', ids)),
-    lerBanco: async () => {
-      const { data, error } = await sb.functions.invoke('banco', { body: {} })
+    banco: async (corpo = {}) => {
+      const { data, error } = await sb.functions.invoke('banco', { body: corpo })
       if (error) throw new Error((await error.context?.json?.().catch(() => null))?.erro || 'Não consegui ler o banco agora')
       return data
     },
@@ -42,7 +42,7 @@ function real() {
 
 function demonstracao() {
   const m = mesDe(hoje()), dia = n => m.slice(0, 8) + String(n).padStart(2, '0')
-  let eu = 'p1', n = 1
+  let eu = 'p1', n = 1, ligou = false
   const x = o => ({ id: `d${n++}`, owner_id: 'p1', shared: true, created_at: String(n).padStart(4, '0'), ...o })
   const L = (kind, title, category, amount, d, o = {}) => x({ kind, title, category, amount, date: dia(d), month: m, card_id: null, bill_id: null, saving_id: null, group_id: null, part: 1, parts: 1, ...o })
   const nubo = x({ name: 'Cartão azul', closing_day: 28, due_day: 5, remind_days: 1 }), meu = x({ name: 'Meu cartão', closing_day: 3, due_day: 10, remind_days: null, shared: false })
@@ -64,7 +64,7 @@ function demonstracao() {
   const vejo = l => l.filter(i => i.shared || i.owner_id === eu), bate = f => i => Object.entries(f).every(([k, v]) => i[k] === v)
   return {
     demo: true, trocar: () => { eu = eu === 'p1' ? 'p2' : 'p1' }, sessao: async () => ({ id: eu }), aoMudar() {},
-    carregar: async () => structuredClone({ pessoas: b.pessoas, faturas: b.fin_invoices, regras: b.fin_rules.filter(i => i.owner_id === eu), ligado: eu === 'p1' ? { synced_at: new Date().toISOString() } : null, banco: b.fin_bank.filter(i => i.owner_id === eu), ...Object.fromEntries(Object.entries(TABELAS).map(([k, t]) => [k, vejo(b[t])])) }),
+    carregar: async () => structuredClone({ pessoas: b.pessoas, faturas: b.fin_invoices, regras: b.fin_rules.filter(i => i.owner_id === eu), ligado: eu === 'p1' ? { synced_at: new Date().toISOString(), slot: 1 } : ligou ? { synced_at: new Date().toISOString(), slot: null } : null, banco: b.fin_bank.filter(i => i.owner_id === eu), ...Object.fromEntries(Object.entries(TABELAS).map(([k, t]) => [k, vejo(b[t])])) }),
     criar: async (t, l) => { for (const i of [l].flat()) {
       const pai = b.fin_bills.find(p => p.id === i.bill_id) ?? b.fin_savings.find(p => p.id === i.saving_id)
       b[t].push(x({ owner_id: eu, shared: false, card_id: null, bill_id: null, saving_id: null, group_id: null, part: 1, parts: 1, extra: false, ...i, ...pai && { shared: pai.shared } }))
@@ -76,7 +76,7 @@ function demonstracao() {
       b.fin_entries.push(e); k.entry_id = e.id; k.ignored = false
     } },
     marcar: async (ids, o) => { for (const k of b.fin_bank) if (ids.includes(k.id)) Object.assign(k, o) },
-    lerBanco: async () => ({ conectado: true, novas: 0 }),
+    banco: async ({ acao } = {}) => { if (acao) ligou = acao === 'ligar'; return { conectado: acao !== 'desligar', novas: 0 } },
     sincronizar: async () => ({}),
   }
 }

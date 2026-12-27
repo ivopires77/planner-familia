@@ -1,4 +1,14 @@
 // Traduz o que a Pluggy manda para o nosso app. Sem dependências, para poder ser testado.
+export const lerItens = s => [...new Set(String(s ?? '').split(/[\s,;]+/).filter(Boolean))]
+// Confere o que a pessoa colou na tela de ligar o banco.
+export function lerChaves(b) {
+  const client_id = String(b?.client_id ?? '').trim(), client_secret = String(b?.client_secret ?? '').trim(), items = lerItens(b?.itens)
+  const inteiro = s => s && s.length <= 200 && !/\s/.test(s)
+  if (!inteiro(client_id) || !inteiro(client_secret)) return { erro: 'Confira o Client ID e o Client Secret. Copie e cole sem espaços.' }
+  if (!items.length || items.length > 20 || !items.every(i => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(i))) return { erro: 'Confira o Item ID. Ele é um código comprido, com letras, números e traços.' }
+  return { client_id, client_secret, items }
+}
+
 const CATEGORIAS = [[/groceries/i, 'Mercado'], [/education|school|university|kindergarten|courses|bookstore/i, 'Escola'], [/kids/i, 'Filhos'], [/clothing/i, 'Roupas'],
   [/health|dentist|pharmacy|optometry|hospital|wellness|gym|sports practice/i, 'Saúde'], [/transport|taxi|automotive|gas station|parking|toll|vehicle|bicycle|traffic|car rental/i, 'Transporte'],
   [/housing|rent|houseware|utilities|water|electricity|^gas$|telecom|internet|mobile|^tv$|building tax|home insurance/i, 'Casa'],

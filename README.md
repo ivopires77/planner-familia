@@ -6,6 +6,8 @@ Metas e planner semanal para um casal, feito para o iPhone. Cada um tem seu logi
 - `supabase/migrations/`: tabelas e regras de privacidade
 - Listas de compras e manutenções só finalizam com a nota fiscal, guardada em um espaço privado (`notas`)
 - `supabase/functions/agenda/`: ligação com o Google Agenda
+- `app/financas/`: Finanças da casa, com o mesmo login
+- `supabase/functions/banco/`: leitura das compras do banco pela Pluggy (só leitura)
 - `testes/`: `npm install` e depois `npm test`
 
 Para ver a demonstração: `npm run dev` e abra http://localhost:4173. Ela usa dados de exemplo e nunca acessa o banco real.
@@ -18,6 +20,9 @@ Para ver a demonstração: `npm run dev` e abra http://localhost:4173. Ela usa d
 4. No Supabase, em Authentication, colocar esse endereço em Site URL e Redirect URLs.
 5. No Google Cloud, ativar a Google Calendar API, criar um cliente OAuth do tipo "Aplicativo da Web" e usar o mesmo endereço como URI de redirecionamento. Publicar o app OAuth: em modo de teste, o acesso vence em 7 dias.
 6. Publicar a função `agenda` com os segredos `APP_URL`, `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
-7. Depois que as duas pessoas criarem conta, desligar novos cadastros no Supabase.
+7. Publicar a função `banco`. Cada pessoa liga o próprio banco em Finanças, Ajustes, “Ligar meu banco”, com as chaves da conta dela na Pluggy. As chaves ficam na tabela `fin_bank_keys`, que o app não consegue ler. Como alternativa, as chaves podem ficar nos segredos `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e `PLUGGY_ITEM_ID` (ou `PLUGGY2_…`), com o `slot` 1 ou 2 em `fin_bank_owners`.
+8. Depois que as duas pessoas criarem conta, desligar novos cadastros no Supabase.
 
-Nunca coloque no repositório a chave `service_role` nem o segredo do Google.
+O site só é publicado se todos os testes passarem.
+
+Nunca coloque no repositório a chave `service_role`, o segredo do Google nem as chaves da Pluggy.
