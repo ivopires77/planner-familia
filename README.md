@@ -8,7 +8,7 @@ Metas e planner semanal para um casal, feito para o iPhone. Cada um tem seu logi
 - `supabase/functions/agenda/`: ligação com o Google Agenda
 - `testes/`: `npm install` e depois `npm test`
 
-Para ver a demonstração: `npm run dev` e abra http://localhost:4173. Sem `app/config.js` preenchido, o app abre com dados de exemplo.
+Para ver a demonstração: `npm run dev` e abra http://localhost:4173. Ela usa dados de exemplo e nunca acessa o banco real.
 
 ## Colocar no ar
 

@@ -46,3 +46,4 @@ input:not([type=checkbox]),select,textarea{display:block;width:100%;min-width:0;
 .compra{border-top:1px solid var(--linha)}.compra .corpo{width:100%}.comprados{margin:12px 0}.foto{display:block;width:100%;border-radius:12px;background:#fff}
 .botao{display:grid;place-items:center;min-height:46px;margin-top:14px;border-radius:12px;background:var(--forte);color:var(--sobre);font-weight:650;text-decoration:none}
 @media(max-width:360px){nav button{font-size:.68rem;padding:6px 2px}}
+.lixeira{flex:none;width:44px;padding:0;border:0;background:none;color:var(--erro);display:grid;place-items:center}.titulo h2{flex:1;min-width:0;overflow-wrap:anywhere}.titulo{gap:4px}

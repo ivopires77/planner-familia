@@ -67,6 +67,7 @@ const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   metas: '<path d="M5 21V4M5 5h13l-3 4 3 4H5"/>', filhos: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
   listas: '<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/>',
   ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  lixeira: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
 const filtro = (nome, ops) => `<div class="seg" role="group">${Object.entries(ops).map(([k, v]) => `<button data-a="filtro" data-c="${nome}" data-v="${k}" aria-pressed="${E[nome] === k}">${v}</button>`).join('')}</div>`
 
@@ -117,6 +118,7 @@ function telaMetas() {
     <button class="principal largo" data-a="nova-meta">Criar meta</button>`
 }
 const reais = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const lixeira = (t, id, nome) => `<button class="lixeira" data-a="apagar" data-t="${t}" data-id="${id}" aria-label="${esc(nome)}">${icone('lixeira')}</button>`
 const listaAtual = () => E.listas.find(l => l.id === E.lista) ?? E.listas[0]
 function telaListas() {
   const l = listaAtual(), falta = x => E.itens.filter(i => i.list_id === x.id && !i.purchase_id)
@@ -125,9 +127,9 @@ function telaListas() {
   const itens = falta(l), marcados = itens.filter(i => i.in_cart).length
   const compras = E.compras.filter(c => c.list_id === l.id).sort((a, b) => b.date.localeCompare(a.date))
   return `${topo}<div class="escolha">${E.listas.map(x => `<button data-a="lista" data-id="${x.id}" aria-pressed="${x.id === l.id}">${esc(x.name)}${x.private ? icone('cadeado') : ''} <small>${falta(x).length}</small></button>`).join('')}</div>
-    <section class="cartao"><div class="titulo"><h2>${esc(l.name)}</h2><button data-a="editar-lista" data-id="${l.id}">Editar</button></div>
+    <section class="cartao"><div class="titulo"><h2>${esc(l.name)}</h2><button data-a="editar-lista" data-id="${l.id}">Editar</button>${lixeira('lists', l.id, `Excluir a lista ${l.name}`)}</div>
       <form class="rapido" data-f="item"><input name="title" maxlength="120" placeholder="Adicionar item" aria-label="Item" autocomplete="off" required><input name="quantity" maxlength="40" placeholder="Qtd." aria-label="Quantidade ou detalhe" autocomplete="off"><button class="principal" aria-label="Adicionar">+</button></form>
-      ${itens.length ? `<ul>${itens.map(i => `<li class="item ${i.in_cart ? 'feita' : ''}"><input type="checkbox" data-a="no-carrinho" data-id="${i.id}" ${i.in_cart ? 'checked' : ''} aria-label="Marcar ${esc(i.title)}"><button class="corpo" data-a="item" data-id="${i.id}"><b>${esc(i.title)}</b><small>${esc(i.quantity)}</small></button></li>`).join('')}</ul>` : '<p class="vazio">Nada pendente nesta lista.</p>'}
+      ${itens.length ? `<ul>${itens.map(i => `<li class="item ${i.in_cart ? 'feita' : ''}"><input type="checkbox" data-a="no-carrinho" data-id="${i.id}" ${i.in_cart ? 'checked' : ''} aria-label="Marcar ${esc(i.title)}"><button class="corpo" data-a="item" data-id="${i.id}"><b>${esc(i.title)}</b><small>${esc(i.quantity)}</small></button>${lixeira('list_items', i.id, `Excluir ${i.title}`)}</li>`).join('')}</ul>` : '<p class="vazio">Nada pendente nesta lista.</p>'}
       <button class="principal largo" data-a="finalizar" ${marcados ? '' : 'disabled'}>Finalizar com nota fiscal${marcados ? ` (${marcados})` : ''}</button>
       <p class="nota">${marcados ? 'Tenha a nota em mãos: sem ela não dá para finalizar.' : 'Marque o que já comprou ou resolveu para finalizar.'}</p></section>
     ${compras.length ? `<section class="cartao"><h2>Notas guardadas</h2><ul>${compras.map(c => `<li class="compra"><button class="corpo" data-a="compra" data-id="${c.id}"><b>${esc(c.store)} · ${reais(c.total)}</b><small>${fmt(c.date, { day: 'numeric', month: 'short', year: 'numeric' })} · ${esc(pessoa(c.owner_id))} · ${esc(E.itens.filter(i => i.purchase_id === c.id).map(i => i.title).join(', '))}</small></button></li>`).join('')}</ul></section>` : ''}`
