@@ -48,7 +48,7 @@ function acharParcelas(transacoes) {
   return r
 }
 
-export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde) {
+export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde, hoje = new Date().toISOString().slice(0, 10)) {
   const cartao = tipo === 'CREDIT', vence = new Map(faturas.map(f => [f.id, diaBR(f.dueDate).slice(0, 7) + '-01'])), parcelas = cartao ? acharParcelas(transacoes) : new Map()
   // Cada banco conta o "mês da fatura" de um jeito; as faturas já fechadas mostram a diferença até o vencimento.
   const votos = {}
@@ -60,13 +60,28 @@ export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde) {
   const peloDia = d => somarMes(d, ultima ? (d.slice(8) >= fecha.slice(8) ? 1 : 0) + distancia(paga, fecha) : 0)
   const base = t => semParcela(limpar(t.description)) + '|' + parcelas.get(t.id)?.[1], datas = new Map()
   for (const t of transacoes) if (parcelas.has(t.id)) datas.set(base(t), (datas.get(base(t)) ?? new Set()).add(diaBR(t.date)))
+  const compraDe = t => { const c = t.creditCardMetadata?.purchaseDate; return c && diaBR(c) }, irmas = new Map(), meses = new Map()
+  for (const t of transacoes) if (parcelas.has(t.id)) { const k = base(t) + '|' + (compraDe(t) ?? diaBR(t.date)); irmas.has(k) ? irmas.get(k).push(t) : irmas.set(k, [t]) }
+  const variasNoDia = new Set([...irmas.values()].filter(l => new Set(l.map(t => parcelas.get(t.id)[0])).size > 1).flat())
+  // Parcelas que vêm todas com o dia da compra são espalhadas, uma por mês.
+  const vemJuntas = t => parcelas.has(t.id) && (compraDe(t) ? compraDe(t) === diaBR(t.date) : datas.get(base(t)).size === 1 || variasNoDia.has(t))
+  const mesDe = t => { const m = t.creditCardMetadata ?? {}, d = diaBR(t.date); return vence.get(m.billId) ?? (m.billForecastDate ? somarMes(m.billForecastDate, ajuste) : somarMes(peloDia(d), vemJuntas(t) ? parcelas.get(t.id)[0] - 1 : 0)) }
+  // Alguns bancos põem todas as parcelas futuras na próxima fatura. Fatura que já venceu fica como está.
+  const vencidas = new Set(faturas.filter(f => diaBR(f.dueDate) < hoje).map(f => f.id))
+  for (const l of irmas.values()) {
+    let antes = null
+    for (const t of l.sort((a, b) => parcelas.get(a.id)[0] - parcelas.get(b.id)[0])) {
+      const n = parcelas.get(t.id)[0], minimo = antes && somarMes(antes.mes, n - antes.n)
+      let mes = mesDe(t)
+      if (minimo && mes < minimo && !vencidas.has(t.creditCardMetadata?.billId)) mes = minimo
+      meses.set(t.id, mes); antes = { n, mes }
+    }
+  }
   return transacoes.flatMap(t => {
     if (!cartao && t.status !== 'POSTED') return [] // agendado ou bloqueado ainda não saiu da conta
-    const m = t.creditCardMetadata ?? {}, valor = Math.round(Math.abs(t.amountInAccountCurrency ?? t.amount) * 100) / 100, date = diaBR(t.date)
-    const p = parcelas.get(t.id), compra = m.purchaseDate && diaBR(m.purchaseDate)
-    // Parcelas que vêm todas com o dia da compra são espalhadas, uma por mês.
-    const juntas = p && (compra ? compra === date : datas.get(base(t)).size === 1)
-    const month = !cartao ? date.slice(0, 7) + '-01' : vence.get(m.billId) ?? (m.billForecastDate ? somarMes(m.billForecastDate, ajuste) : somarMes(peloDia(date), juntas ? p[0] - 1 : 0))
+    const valor = Math.round(Math.abs(t.amountInAccountCurrency ?? t.amount) * 100) / 100, date = diaBR(t.date)
+    const p = parcelas.get(t.id), compra = compraDe(t), juntas = vemJuntas(t)
+    const month = !cartao ? date.slice(0, 7) + '-01' : meses.get(t.id) ?? mesDe(t)
     if (!valor || (cartao ? month < desde.slice(0, 7) + '-01' : date < desde)) return []
     const kind = t.type === 'CREDIT' ? 'entrada' : 'gasto', bruto = limpar(t.description) || 'Sem nome', title = (p ? semParcela(bruto) : bruto).slice(0, 80), reason = motivo(t, cartao)
     return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: categoria(t.category, kind), amount: valor, date, month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
