@@ -1,6 +1,6 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
-import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao } from './contas.js'
+import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, semLoja, pedaco, chave, jaLancados } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -11,7 +11,7 @@ const nomeMes = (m, o = { month: 'long' }) => fmt(m, o)
 const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['Roxo', '#6b45b0'], rosa: ['Rosa', '#ad376c'], ambar: ['Âmbar', '#d9962b'] }
 const GASTOS = ['Mercado', 'Casa', 'Filhos', 'Escola', 'Saúde', 'Transporte', 'Lazer', 'Roupas', 'Outros'], ENTRADAS = ['Salário', 'Extra', 'Outros']
 const tema = window.tema, app = $('#app'), janela = $('#janela')
-const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', pessoas: [], cartoes: [], contas: [], economias: [], limites: [], lancamentos: [], faturas: [], banco: [], ligado: null }
+const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', pessoas: [], cartoes: [], contas: [], economias: [], limites: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null }
 
 let relogio
 function avisar(m, erro) {
@@ -52,13 +52,14 @@ function desenhar() {
 }
 function linhaLancamento(x) {
   const volta = x.kind === 'entrada' || x.amount < 0 // retirada da economia volta para o mês
-  const detalhe = [fmt(x.date, { day: 'numeric', month: 'short' }), x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`].filter(Boolean).map(esc).join(' · ')
+  const detalhe = [fmt(x.date, { day: 'numeric', month: 'short' }), x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
   return `<li class="item"><button class="corpo" data-a="editar" data-t="lancamento" data-id="${x.id}"><b>${esc(x.title)}</b><small>${detalhe} · ${dono(x)}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span></li>`
 }
 function telaResumo() {
   const r = resumo(E, E.mes, E.quem), l = [...r.lista].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
   return `${topo(nomeMes(E.mes, { month: 'long', year: 'numeric' }), { tudo: 'O seu e o da casa', meu: 'Só o que é particular seu', casa: 'O que os dois dividem' }[E.quem])}${barraMes()}
     ${avisoBanco()}<section class="saldo"><small>${r.sobrou < 0 ? 'Faltou no mês' : 'Sobrou no mês'}</small><strong>${rs(r.sobrou)}</strong><dl><div><dt>Entrou</dt><dd>${rs(r.entrou)}</dd></div><div><dt>Gastou</dt><dd>${rs(r.gastou)}</dd></div><div><dt>Guardou</dt><dd>${rs(r.guardou)}</dd></div></dl>
+      ${r.eventual ? `<p>${rs(r.eventual)} do que entrou é eventual. Sem isso: <b>${rs(r.sobrou - r.eventual)}</b></p>` : ''}
       ${r.falta ? `<p>Ainda há ${rs(r.falta)} em contas a pagar. Depois delas: <b>${rs(r.sobrou - r.falta)}</b></p>` : ''}</section>
     <div class="duas"><section class="cartao"><h2>Lançamentos</h2>${l.length ? `<ul>${l.map(linhaLancamento).join('')}</ul>` : '<p class="vazio">Nada lançado neste mês. Toque no + para começar.</p>'}</section>
     ${r.categorias.length ? `<section class="cartao"><h2>Para onde foi</h2>${r.categorias.map(([c, v]) => medida(c, v, r.gastou, rs(v))).join('')}</section>` : ''}</div>`
@@ -67,14 +68,18 @@ function avisoBanco() {
   const n = E.ligado ? grupos(E.banco).length : 0
   return n ? `<button class="principal largo conferir" data-a="aba" data-v="conferir">${n} ${n > 1 ? 'compras' : 'compra'} do banco para conferir</button>` : ''
 }
+const foraDaConta = x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${x.source_name ? `${esc(x.source_name)} · ` : ''}${rs(cent(x.amount))}</small></div><button data-a="voltar" data-id="${x.id}">Voltar</button></li>`
 function telaConferir() {
-  const l = grupos(E.banco), fora = E.banco.filter(x => x.ignored && !x.entry_id).sort((a, b) => b.date.localeCompare(a.date)), h = E.ligado?.synced_at
+  const l = grupos(E.banco), recentes = (a, b) => b.date.localeCompare(a.date), ignorados = E.banco.filter(x => x.ignored && !x.entry_id).sort(recentes)
+  const voltaram = ignorados.filter(x => x.reason === 'estorno'), fora = ignorados.filter(x => x.reason !== 'estorno'), desfeitos = E.banco.filter(x => x.entry_id && x.reason === 'estorno'), h = E.ligado?.synced_at
   const linha = x => { const s = sugestao(E, x), igual = parecido(E, x), mais = x.quantas - 1
-    return `<li class="item"><button class="corpo" data-a="conferir" data-id="${x.id}"><b>${esc(s.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${x.account === 'cartao' ? 'Cartão' : 'Conta'}${x.parts > 1 ? ` · ${x.part} de ${x.parts}` : ''} · ${esc(s.category)}${s.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}${mais ? ` · e mais ${mais} ${mais > 1 ? 'parcelas' : 'parcela'}` : ''}${igual ? '<br><span class="atraso">Talvez você já tenha lançado</span>' : ''}</small></button>
-      <span class="valor ${x.kind === 'entrada' ? 'mais-dinheiro' : ''}">${x.kind === 'entrada' ? '+' : '−'} ${rs(cent(x.amount))}</span>${igual ? '' : `<button class="aceitar" data-a="aceitar" data-id="${x.id}" aria-label="Lançar ${esc(s.title)}">✓</button>`}</li>` }
+    return `<li class="item"><button class="corpo" data-a="conferir" data-id="${x.id}"><b>${esc(s.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${x.account === 'cartao' ? 'Cartão' : 'Conta'}${x.source_name ? ` ${esc(x.source_name)}` : ''}${x.parts > 1 ? ` · ${x.part} de ${x.parts}` : ''} · ${esc(s.category)}${s.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}${mais ? ` · e mais ${mais} ${mais > 1 ? 'parcelas' : 'parcela'}` : ''}${igual ? '<br><span class="atraso">Talvez você já tenha lançado</span>' : ''}${x.reason === 'passagem' ? '<br><span class="atraso">Entrou e saiu o mesmo valor neste dia</span>' : ''}${semLoja(x) ? `<br>O banco não disse ${x.kind === 'entrada' ? 'de quem veio' : 'onde foi'}. Toque para escrever.` : ''}</small></button>
+      <span class="valor ${x.kind === 'entrada' ? 'mais-dinheiro' : ''}">${x.kind === 'entrada' ? '+' : '−'} ${rs(cent(x.amount))}</span>${igual || semLoja(x) || x.reason === 'passagem' ? '' : `<button class="aceitar" data-a="aceitar" data-id="${x.id}" aria-label="Lançar ${esc(s.title)}">✓</button>`}</li>` }
   return `${topo('Para conferir', h ? `Lido do banco ${new Date(h).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não li o banco')}
     <section class="cartao"><p class="nota">Só você vê esta lista. Toque no ✓ para lançar como está, ou no nome para mudar a categoria e dividir com a casa.</p>${l.length ? `<ul>${l.map(linha).join('')}</ul>` : '<p class="vazio">Tudo conferido.</p>'}<button class="largo" data-a="ler-banco">Buscar no banco agora</button></section>
-    ${fora.length ? `<section class="cartao"><h2>Ignorados</h2><p class="nota">Pagamento de fatura e transferência entre suas contas não contam como gasto.</p><ul>${fora.map(x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${rs(cent(x.amount))}</small></div><button data-a="voltar" data-id="${x.id}">Voltar</button></li>`).join('')}</ul></section>` : ''}`
+    ${desfeitos.length ? `<section class="cartao"><h2>Devolvidos depois de lançados</h2><p class="nota">O banco devolveu este dinheiro, mas o lançamento continua contando. Abra e apague se não foi pago.</p><ul>${desfeitos.map(x => linhaLancamento(E.lancamentos.find(e => e.id === x.entry_id))).join('')}</ul></section>` : ''}
+    ${voltaram.length ? `<section class="cartao"><h2>Débitos que o banco devolveu</h2><p class="nota">O banco tentou cobrar e devolveu ${rs(soma(voltaram))}. Não conta como gasto, mas pode ser <b>parcela em atraso</b>. Aqui fica só a última tentativa de cada banco.</p><ul>${voltaram.map(foraDaConta).join('')}</ul></section>` : ''}
+    ${fora.length ? `<section class="cartao"><h2>Ignorados</h2><p class="nota">Pagamento de fatura e transferência entre suas contas não contam como gasto.</p><ul>${fora.map(foraDaConta).join('')}</ul></section>` : ''}`
 }
 function telaContas() {
   const l = contasDoMes(E, E.mes, E.quem), falta = l.filter(c => !c.pago).reduce((t, c) => t + c.valor, 0), h = hoje()
@@ -108,6 +113,7 @@ const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join
   <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-k="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>${seg('tema', 'modo', { claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }, tema.modo)}</section>
   <section class="cartao"><h2>Quem vê o quê</h2><p>Tudo o que você lança é só seu. Para dividir, marque <b>Da casa</b>: aí os dois veem e podem alterar.</p></section>
   <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras ficam em Para conferir até você lançar.</p><button data-a="aba" data-v="conferir">Abrir Para conferir</button>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p>'}</section>
+  ${E.regras.length ? `<section class="cartao"><h2>Regras por nome</h2><p class="nota">Valem para o que vem do banco. Para criar outra, abra uma compra em Para conferir.</p><ul>${E.regras.map(r => `<li class="item"><div class="corpo"><b>${esc(r.match)}</b><small>${r.kind === 'entrada' ? 'Entrada' : 'Gasto'} · ${esc(r.category)}${r.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}</small></div><button data-a="apagar" data-t="fin_rules" data-c="id" data-id="${r.id}">Apagar</button></li>`).join('')}</ul></section>` : ''}
   <section class="cartao"><h2>Avisos de vencimento</h2><p>Chegam pelo Google Agenda, às 9h. Cada um precisa ter conectado a própria agenda no planner.</p><a class="botao" href="../">Abrir o planner</a></section>
   <button class="perigo largo" data-a="sair">Sair da conta</button>`
 const telaEntrar = () => { app.innerHTML = `<main class="entrada"><img class="logo" src="logo.svg" alt="" width="88" height="88"><h1>Finanças da casa</h1><p>Use o mesmo e-mail e senha do planner.</p><form data-f="entrar"><label>E-mail<input name="email" type="email" autocomplete="email" required></label><label>Senha<input name="senha" type="password" autocomplete="current-password" required></label><button class="principal">Entrar</button></form></main>` }
@@ -122,12 +128,16 @@ const categorias = (l, v) => campo('Categoria', `<select name="category">${opcoe
 const dias = (n, nome, v) => campo(n, `<select name="${nome}" required>${opcoes(Array.from({ length: 31 }, (_, i) => [i + 1, `Dia ${i + 1}`]), v)}</select>`)
 const avisoDe = v => campo('Avisar no celular', `<select name="remind_days">${opcoes([['', 'Não avisar'], [0, 'No dia'], [1, '1 dia antes'], [3, '3 dias antes'], [7, '7 dias antes']], v)}</select>`)
 const casa = (x, fixo) => fixo ? `<p class="nota">${x.shared ? 'Da casa: os dois veem e podem alterar.' : 'Particular: só você vê.'}</p>` : `<label class="chave"><input type="checkbox" name="shared" ${x.shared ? 'checked' : ''}><span>Da casa<small>Os dois veem e podem alterar. Desmarcado, só você vê.</small></span></label>`
+// Guarda a diferença em meses, para continuar certa se o dia mudar.
+const contaEm = (dia, v = 0) => campo('Conta em qual mês', `<select name="desvio">${opcoes([-1, 0, 1].map(n => [n, nomeMes(somarMes(mesDe(dia), n), { month: 'long', year: 'numeric' })]), v)}</select>`)
+const avulsa = v => `<label class="chave"><input type="checkbox" name="extra" ${v ? 'checked' : ''}><span>Dinheiro eventual<small>13º, reembolso, cashback. Entra no mês, mas aparece separado da renda de sempre.</small></span></label>`
 function abrir(titulo, form, corpo, apagar) {
   janela.innerHTML = `<form data-f="${form}"><h2>${titulo}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2>${corpo}<p class="erro-form" role="alert" hidden></p><button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-c="${apagar[1]}" data-id="${apagar[2]}">${apagar[3] ?? 'Apagar'}</button>` : ''}</form>`
   if (!janela.open) janela.showModal()
   janela.scrollTop = 0; ajustarForm()
 }
 const oculto = x => `<input type="hidden" name="id" value="${x.id ?? ''}">`
+const desvioDe = x => { const [a, b] = [data(x.month), data(x.date)]; return Math.max(-1, Math.min(1, (a.getFullYear() - b.getFullYear()) * 12 + a.getMonth() - b.getMonth())) }
 const formularios = {
   lancamento(x) {
     const novo = !x.id, gasto = x.kind === 'gasto', nome = { gasto: 'gasto', entrada: 'entrada', guardar: 'economia' }[x.kind], ligado = x.bill_id || x.saving_id, parcelado = x.parts > 1
@@ -136,14 +146,16 @@ const formularios = {
       ${x.saving_id ? '' : categorias(gasto ? GASTOS : ENTRADAS, x.category)}
       ${gasto && !parcelado && !x.bill_id ? `${campo('Como pagou', `<select name="card_id">${opcoes([['', 'Pix, débito ou dinheiro'], ...E.cartoes.map(c => [c.id, c.name])], x.card_id)}</select>`)}
         <div data-cartao hidden>${novo ? `<div class="duplo">${campo('Parcelas', `<select name="parts">${opcoes(Array.from({ length: 48 }, (_, i) => [i + 1, i ? `${i + 1}x` : 'À vista']), 1)}</select>`)}<div data-parcelado>${campo('Começar da parcela', '<select name="de"></select>')}</div></div>` : ''}<p class="nota" data-dica></p></div>` : ''}
-      ${casa(x, ligado)}`, x.id && (parcelado ? ['fin_entries', 'group_id', x.group_id, `Apagar as ${x.parts} parcelas`] : ['fin_entries', 'id', x.id]))
+      ${!novo && !parcelado && !x.card_id && !ligado ? contaEm(x.date, desvioDe(x)) : ''}${x.kind === 'entrada' ? avulsa(x.extra) : ''}${casa(x, ligado)}`, x.id && (parcelado ? ['fin_entries', 'group_id', x.group_id, `Apagar as ${x.parts} parcelas`] : ['fin_entries', 'id', x.id]))
   },
   conferir(x) {
-    const s = sugestao(E, x), igual = parecido(E, x), cartao = s.card_id ?? ultimoCartao()
+    const s = sugestao(E, x), igual = parecido(E, x), cartao = cartaoDe(E, x)
     abrir('Conferir', 'conferir', `<input type="hidden" name="id" value="${x.id}"><p class="nota">${esc(x.title)} · ${fmt(x.date, { day: 'numeric', month: 'long' })} · ${rs(cent(x.amount))}${x.parts > 1 ? ` · parcela ${x.part} de ${x.parts}${x.quantas > 1 ? `, lança ${x.quantas} parcelas` : ''}` : ''}</p>
       ${igual ? `<p class="nota"><b>Parece com:</b> ${esc(igual.title)}, ${fmt(igual.date, { day: 'numeric', month: 'short' })}</p><button type="button" class="largo" data-a="e-o-mesmo" data-id="${x.id}" data-e="${igual.id}">É o mesmo, não lançar de novo</button>` : ''}
       ${texto('O que é?', 'title', s.title)}${categorias(x.kind === 'gasto' ? GASTOS : ENTRADAS, s.category)}
-      ${x.account === 'cartao' ? E.cartoes.length ? campo('Qual cartão', `<select name="card_id">${opcoes(E.cartoes.map(c => [c.id, c.name]), cartao)}</select>`) : '<p class="nota">Cadastre o cartão antes de lançar, para a compra entrar na fatura.</p>' : ''}${casa(s)}`)
+      ${x.account === 'cartao' ? E.cartoes.length ? campo('Qual cartão', `<select name="card_id">${opcoes([...cartao ? [] : [['', 'Escolha']], ...E.cartoes.map(c => [c.id, c.name])], cartao)}</select>`) : '<p class="nota">Cadastre o cartão antes de lançar, para a compra entrar na fatura.</p>' : contaEm(x.date)}${x.kind === 'entrada' ? avulsa(s.extra) : ''}${casa(s)}
+      <div class="regra"><label class="chave"><input type="checkbox" name="sempre"><span>Fazer sempre assim<small>As próximas com este nome já vêm com esta categoria e divisão.</small></span></label>
+        <div>${campo('Quando o nome tiver', `<input name="trecho" maxlength="60" autocomplete="off" value="${esc(pedaco(x))}">`)}<label class="chave"><input type="checkbox" name="antigos"><span>Corrigir as já lançadas<small>Muda só a categoria do que veio do banco com este nome.</small></span></label></div></div>`)
     $('button.principal', janela).insertAdjacentHTML('afterend', `<button type="button" class="largo" data-a="ignorar" data-id="${x.id}">Ignorar</button>`)
   },
   conta: x => abrir(x.id ? 'Editar conta' : 'Nova conta a pagar', 'conta', `${oculto(x)}${texto('Qual conta?', 'title', x.title, 'Luz, escola, aluguel…')}<div class="duplo">${valor('Valor aproximado', 'amount', x.amount)}${dias('Vence', 'due_day', x.due_day ?? 10)}</div>${categorias(GASTOS, x.category ?? 'Casa')}
@@ -171,14 +183,10 @@ function ajustarForm() {
 }
 
 // ---------- ações ----------
-const ultimoCartao = () => { let v; try { v = localStorage.getItem('fin-cartao') } catch { /* sem armazenamento */ } return E.cartoes.some(c => c.id === v) ? v : E.cartoes.length === 1 ? E.cartoes[0].id : null }
 const doBanco = id => { const g = grupos(E.banco).find(x => x.id === id); if (!g) throw new Error('Esta compra já foi conferida. Atualize a tela.'); return g }
 async function lancar(x, s) {
-  if (x.account === 'cartao') {
-    if (!s.card_id) throw new Error(E.cartoes.length ? 'Escolha o cartão' : 'Cadastre o cartão primeiro, na aba Cartões')
-    try { localStorage.setItem('fin-cartao', s.card_id) } catch { /* só não lembra da escolha */ }
-  }
-  await api.lancar({ ids: x.ids, ...s, card_id: x.account === 'cartao' ? s.card_id : null })
+  if (x.account === 'cartao' && !s.card_id) throw new Error(E.cartoes.length ? 'Escolha o cartão' : 'Cadastre o cartão primeiro, na aba Cartões')
+  await api.lancar({ desvio: 0, extra: false, ids: x.ids, ...s, card_id: x.account === 'cartao' ? s.card_id : null })
   if (x.account === 'cartao') sincronizar()
 }
 let lendo = false
@@ -211,7 +219,7 @@ const acoes = {
   conferir: b => formularios.conferir(doBanco(b.dataset.id)),
   aceitar: async b => {
     const x = doBanco(b.dataset.id), s = sugestao(E, x)
-    if (x.account === 'cartao') s.card_id ??= ultimoCartao()
+    if (x.account === 'cartao') s.card_id = cartaoDe(E, x)
     if (x.account === 'cartao' && !s.card_id && E.cartoes.length) return formularios.conferir(x)
     b.disabled = true
     try { await lancar(x, s) } catch (e) { b.disabled = false; throw e }
@@ -231,21 +239,29 @@ const acoes = {
   'ler-banco': async b => { b.disabled = true; b.textContent = 'Lendo o banco…'; try { await lerBanco(true) } finally { if (b.isConnected) desenhar() } },
   apagar: async b => {
     if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para apagar'; return }
-    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (b.dataset.t !== 'fin_limits') sincronizar()
+    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules'].includes(b.dataset.t)) sincronizar()
   },
 }
 const reais = c => c / 100, dividir = e => e.shared ? { shared: e.shared.checked } : {}
 const gravar = async (t, id, x) => id ? api.mudar(t, { id }, x) : api.criar(t, x)
 const envios = {
-  conferir: (d, e) => lancar(doBanco(d.id), { title: d.title.trim(), category: d.category, shared: e.shared.checked, card_id: d.card_id || null }),
+  conferir: async (d, e) => {
+    const x = doBanco(d.id), trecho = chave(d.trecho), r = { category: d.category, shared: e.shared.checked }
+    if (e.sempre.checked && trecho.length < 3) throw new Error('Na regra, escreva pelo menos 3 letras do nome')
+    await lancar(x, { title: d.title.trim(), ...r, card_id: d.card_id || null, desvio: Number(d.desvio ?? 0), extra: !!e.extra?.checked })
+    if (!e.sempre.checked) return
+    const igual = E.regras.find(k => k.kind === x.kind && k.match === trecho)
+    await (igual ? api.mudar('fin_rules', { id: igual.id }, r) : api.criar('fin_rules', { kind: x.kind, match: trecho, ...r }))
+    if (e.antigos.checked) for (const l of jaLancados(E, x.kind, trecho)) if (l.category !== d.category) await api.mudar('fin_entries', { id: l.id }, { category: d.category })
+  },
   entrar: d => api.entrar(d.email, d.senha),
   lancamento: async (d, e) => {
-    const x = E.lancamentos.find(l => l.id === d.id), base = { title: d.title.trim(), ...d.category && { category: d.category }, ...dividir(e) }
+    const x = E.lancamentos.find(l => l.id === d.id), base = { title: d.title.trim(), ...d.category && { category: d.category }, ...e.extra && { extra: e.extra.checked }, ...dividir(e) }
     if (x?.parts > 1) await api.mudar('fin_entries', { group_id: x.group_id }, base)
     else {
       const v = lerValor(d.amount), c = E.cartoes.find(k => k.id === d.card_id)
       // Pagamento de conta continua no mês da conta, mesmo se foi pago depois.
-      const mes = x?.bill_id ? x.month : c ? faturaDe(d.date, c) : x?.card_id && !e.card_id ? x.month : mesDe(d.date)
+      const mes = x?.bill_id ? x.month : c ? faturaDe(d.date, c) : x?.card_id && !e.card_id ? x.month : somarMes(mesDe(d.date), Number(d.desvio ?? 0))
       if (x) await api.mudar('fin_entries', { id: x.id }, { ...base, amount: reais(x.amount < 0 ? -v : v), date: d.date, month: mes, ...e.card_id && { card_id: c?.id ?? null } })
       else {
         const n = c ? Number(d.parts) : 1, grupo = n > 1 ? crypto.randomUUID() : null

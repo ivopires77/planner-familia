@@ -33,7 +33,7 @@ export function resumo(d, m, quem) {
   const entrou = de('entrada'), gastou = de('gasto'), guardou = de('guardar'), cat = {}
   for (const x of l) if (x.kind === 'gasto') cat[x.category] = (cat[x.category] ?? 0) + cent(x.amount)
   const falta = contasDoMes(d, m, quem).filter(c => c.tipo === 'conta' && !c.pago).reduce((t, c) => t + c.valor, 0)
-  return { lista: l, entrou, gastou, guardou, sobrou: entrou - gastou - guardou, falta, categorias: Object.entries(cat).sort((a, b) => b[1] - a[1]) }
+  return { lista: l, entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, sobrou: entrou - gastou - guardou, falta, categorias: Object.entries(cat).sort((a, b) => b[1] - a[1]) }
 }
 export const fatura = (d, cartao, m) => soma(d.lancamentos.filter(x => x.card_id === cartao && x.month === m))
 export function contasDoMes(d, m, quem = 'tudo') {
@@ -57,9 +57,23 @@ export function grupos(banco) {
 }
 export const parecido = (d, x) => d.lancamentos.find(l => l.kind === x.kind && cent(l.amount) === cent(x.amount) && l.part === x.part && !d.banco.some(b => b.entry_id === l.id)
   && (l.bill_id ? l.month === x.month : Math.abs(data(l.date) - data(x.date)) <= 4 * 864e5 + 36e5))
-// Aprende com a última vez que a pessoa lançou algo com o mesmo nome no banco.
+// O mesmo lugar aparece como "UNIVER* VIDEO" e "UNIVERVIDEO": compara só letras e números.
+export const chave = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+const VAZIAS = /^(boleto|parcela|deb|cred|compra|compras|debito|credito|cartao|visa|master|mastercard|elo|pagamento|pagto|pago|pix|ted|doc|transferencia|transf|enviado|enviada|recebido|recebida|efetuado|efetuada|realizado|realizada|loja|lojas|de|do|da|no|na|em|com|para|sem|nome|\d+)$/
+const palavras = s => String(s ?? '').split(/[^\p{L}\d]+/u).filter(p => p && !VAZIAS.test(chave(p)))
+export const semLoja = x => !palavras(x.title).length // "Compra no débito" não diz onde foi
+export const pedaco = x => { const p = palavras(x.title); return p.find(w => chave(w).length >= 4) ?? p.join(' ') }
+export const eventual = x => x.kind === 'entrada' && /13|decimo|reembolso|cashback|estorno|devolucao|restituicao|bonus/.test(chave(x.title))
+export const regraDe = (d, x) => (d.regras ?? []).filter(r => r.kind === x.kind && chave(x.title).includes(r.match)).sort((a, b) => b.match.length - a.match.length)[0]
+export const jaLancados = (d, kind, trecho) => { const ids = new Set(d.banco.filter(b => b.entry_id && b.kind === kind && chave(b.title).includes(trecho)).map(b => b.entry_id)); return d.lancamentos.filter(l => ids.has(l.id)) }
+const antes = (d, serve) => { const b = d.banco.filter(b => b.entry_id && serve(b)).sort((a, b) => b.date.localeCompare(a.date))[0]; return b && d.lancamentos.find(e => e.id === b.entry_id) }
+// A regra da pessoa vale mais; depois, a última vez que lançou o mesmo nome; por fim, o palpite do banco.
 export function sugestao(d, x) {
-  const antes = d.banco.filter(b => b.entry_id && b.title.toLowerCase() === x.title.toLowerCase()).sort((a, b) => b.date.localeCompare(a.date))[0]
-  const l = antes && d.lancamentos.find(e => e.id === antes.entry_id)
-  return l ? { title: l.title, category: l.category, shared: l.shared, card_id: l.card_id } : { title: x.title, category: x.category, shared: false, card_id: null }
+  const letras = s => chave(s).replace(/\d/g, ''), l = semLoja(x) ? null : antes(d, b => b.kind === x.kind && letras(b.title) === letras(x.title)), r = regraDe(d, x)
+  return { title: l?.title ?? x.title, category: r?.category ?? l?.category ?? x.category, shared: r?.shared ?? l?.shared ?? false, extra: l?.extra ?? eventual(x) }
+}
+// Cada cartão do banco fica ligado ao apelido usado na última vez.
+export function cartaoDe(d, x) {
+  const l = antes(d, b => b.source === x.source && b.account === 'cartao'), id = l && d.cartoes.find(c => c.id === l.card_id)?.id
+  return id ?? (d.cartoes.length === 1 && new Set(d.banco.filter(b => b.account === 'cartao').map(b => b.source)).size === 1 ? d.cartoes[0].id : null)
 }

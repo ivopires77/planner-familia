@@ -12,41 +12,100 @@ const limpar = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 const semParcela = s => limpar(s.replace(/\(?\b(parc(ela)?\.?\s*)?\d{1,2}\s*(\/|de)\s*\d{1,2}\)?\s*$/i, '')) || s
 
 // Dinheiro que só troca de lugar: contar isso como gasto somaria tudo duas vezes.
-const soMuda = (t, cartao) => /same person transfer|credit card payment|automatic investment/i.test(t.category ?? '') || t.operationType === 'PAGAMENTO_FATURA'
-  || /pag(amento|to)?\.?\s*(de\s*|da\s*)?(fatura|cart[aã]o)|fatura.*cart[aã]o/i.test(t.description ?? '') || (cartao && t.type === 'CREDIT' && /pagamento|pagto/i.test(t.description ?? ''))
+function motivo(t, cartao) {
+  const nome = t.description ?? '', cat = t.category ?? ''
+  if (/credit card payment/i.test(cat) || t.operationType === 'PAGAMENTO_FATURA' || /pag(amento|to)?\.?\s*(de\s*|da\s*|do\s*)?(fatura|cart[aã]o)|fatura.*cart[aã]o/i.test(nome) || (cartao && t.type === 'CREDIT' && /pagamento|pagto/i.test(nome))) return 'fatura'
+  // A Pluggy às vezes chama parcela de empréstimo de transferência própria; essa conta como gasto.
+  return /same person transfer|automatic investment/i.test(cat) && !/empr[eé]st|financiam|cons[oó]rcio/i.test(nome) ? 'propria' : null
+}
 
-export function traduzir({ tipo, transacoes, faturas = [] }, desde) {
-  const cartao = tipo === 'CREDIT', vence = new Map(faturas.map(f => [f.id, diaBR(f.dueDate).slice(0, 7) + '-01']))
+// Número da parcela: o que o banco informa; senão, o que dá para concluir com segurança pelo nome e pelas compras irmãs.
+function acharParcelas(transacoes) {
+  const r = new Map(), irmas = new Map(), iguais = new Map(), junta = (m, k, x) => m.has(k) ? m.get(k).push(x) : m.set(k, [x])
+  const vale = (n, de) => de > 1 && de <= 60 && n >= 1 && n <= de
+  for (const t of transacoes) {
+    const m = t.creditCardMetadata ?? {}, nome = limpar(t.description), escrito = nome.match(/(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\)?$/i)
+    if (vale(m.installmentNumber, m.totalInstallments)) { r.set(t.id, [m.installmentNumber, m.totalInstallments]); continue }
+    const n = escrito && [Number(escrito[1]), Number(escrito[2])]
+    if (n && vale(...n)) {
+      if (/parc(ela)?\.?\s*\d{1,2}\s*(\/|de)\s*\d{1,2}\)?$/i.test(nome)) r.set(t.id, n)
+      else junta(irmas, [semParcela(nome), t.amount, n[1], t.date].join('|'), [t, n]) // "05/12" sozinho pode ser só uma data
+    } else if (!m.billId && !m.billForecastDate && t.status === 'PENDING') junta(iguais, [nome, t.amount, t.date].join('|'), t)
+  }
+  for (const l of irmas.values()) if (new Set(l.map(([, n]) => n[0])).size > 1) for (const [t, n] of l) r.set(t.id, n)
+  // Muitas linhas idênticas no mesmo dia, ainda por vencer: é uma compra parcelada sem número.
+  for (const l of iguais.values()) if (l.length >= 6 && l.length <= 60) l.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.id < b.id ? -1 : 1)).forEach((t, i) => r.set(t.id, [i + 1, l.length]))
+  return r
+}
+
+export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde) {
+  const cartao = tipo === 'CREDIT', vence = new Map(faturas.map(f => [f.id, diaBR(f.dueDate).slice(0, 7) + '-01'])), parcelas = cartao ? acharParcelas(transacoes) : new Map()
   // Cada banco conta o "mês da fatura" de um jeito; as faturas já fechadas mostram a diferença até o vencimento.
   const votos = {}
   for (const t of transacoes) { const m = t.creditCardMetadata, v = vence.get(m?.billId); if (v && m.billForecastDate) { const d = distancia(v, m.billForecastDate); votos[d] = (votos[d] ?? 0) + 1 } }
   const ajuste = Number(Object.entries(votos).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0)
+  // Sem o mês informado, usa o fechamento da última fatura (ou uma semana antes do vencimento).
+  const ultima = [...faturas].sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0], paga = ultima && diaBR(ultima.dueDate)
+  const fecha = ultima && (ultima.billClosingDate ? diaBR(ultima.billClosingDate) : new Date(Date.parse(paga) - 7 * 864e5).toISOString().slice(0, 10))
+  const peloDia = d => somarMes(d, ultima ? (d.slice(8) >= fecha.slice(8) ? 1 : 0) + distancia(paga, fecha) : 0)
+  const base = t => semParcela(limpar(t.description)) + '|' + parcelas.get(t.id)?.[1], datas = new Map()
+  for (const t of transacoes) if (parcelas.has(t.id)) datas.set(base(t), (datas.get(base(t)) ?? new Set()).add(diaBR(t.date)))
   return transacoes.flatMap(t => {
     if (!cartao && t.status !== 'POSTED') return [] // agendado ou bloqueado ainda não saiu da conta
-    const m = t.creditCardMetadata ?? {}, valor = Math.round(Math.abs(t.amountInAccountCurrency ?? t.amount) * 100) / 100
-    const date = diaBR(t.date), month = !cartao ? date.slice(0, 7) + '-01' : vence.get(m.billId) ?? (m.billForecastDate ? somarMes(m.billForecastDate, ajuste) : date.slice(0, 7) + '-01')
+    const m = t.creditCardMetadata ?? {}, valor = Math.round(Math.abs(t.amountInAccountCurrency ?? t.amount) * 100) / 100, date = diaBR(t.date)
+    const p = parcelas.get(t.id), compra = m.purchaseDate && diaBR(m.purchaseDate)
+    // Parcelas que vêm todas com o dia da compra são espalhadas, uma por mês.
+    const juntas = p && (compra ? compra === date : datas.get(base(t)).size === 1)
+    const month = !cartao ? date.slice(0, 7) + '-01' : vence.get(m.billId) ?? (m.billForecastDate ? somarMes(m.billForecastDate, ajuste) : somarMes(peloDia(date), juntas ? p[0] - 1 : 0))
     if (!valor || (cartao ? month < desde.slice(0, 7) + '-01' : date < desde)) return []
-    const parcelado = m.totalInstallments > 1 && m.totalInstallments <= 60 && m.installmentNumber >= 1 && m.installmentNumber <= m.totalInstallments
-    const kind = t.type === 'CREDIT' ? 'entrada' : 'gasto', bruto = limpar(t.description) || 'Sem nome', title = (parcelado ? semParcela(bruto) : bruto).slice(0, 80)
-    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: categoria(t.category, kind), amount: valor, date, month, part: parcelado ? m.installmentNumber : 1, parts: parcelado ? m.totalInstallments : 1,
-      purchase: parcelado ? [title.toLowerCase(), m.totalInstallments, m.purchaseDate ? diaBR(m.purchaseDate) : '', t.accountId].join('|') : null, ignored: soMuda(t, cartao) }]
+    const kind = t.type === 'CREDIT' ? 'entrada' : 'gasto', bruto = limpar(t.description) || 'Sem nome', title = (p ? semParcela(bruto) : bruto).slice(0, 80), reason = motivo(t, cartao)
+    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: categoria(t.category, kind), amount: valor, date, month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
+      purchase: p ? [title.toLowerCase(), p[1], compra ?? (juntas ? date : ''), t.accountId].join('|') : null, ignored: !!reason, reason,
+      source: t.accountId, source_name: limpar(String(nome).replace(/[\d*.-]{4,}/g, '')).slice(0, 40) || null }] // sem número de conta ou cartão
   })
+}
+
+// Olha todas as contas juntas e acha pares que se anulam.
+export function casar(linhas) {
+  const dias = (a, b) => (Date.parse(a.date) - Date.parse(b.date)) / 864e5, conta = linhas.filter(x => x.account === 'conta')
+  const livre = x => !x.reason && !x.velha, saidas = conta.filter(x => x.kind === 'gasto'), entradas = conta.filter(x => x.kind === 'entrada')
+  const par = (e, serve) => saidas.filter(s => livre(s) && s.amount === e.amount && serve(s)).sort((a, b) => Math.abs(dias(e, a)) - Math.abs(dias(e, b)))[0]
+  // Débito que o banco tentou e devolveu: não saiu dinheiro.
+  for (const e of entradas) if (livre(e) && /estorn|devol|revers/i.test(e.title)) {
+    const s = par(e, s => s.source === e.source && dias(e, s) >= 0 && dias(e, s) <= 3)
+    if (s) for (const x of [e, s]) Object.assign(x, { reason: 'estorno', ignored: true, velha: x === e })
+  }
+  // O banco repete a tentativa todo dia útil; basta guardar as do último dia.
+  const ultimo = {}
+  for (const x of saidas) if (x.reason === 'estorno' && x.date > (ultimo[x.source] ?? '')) ultimo[x.source] = x.date
+  for (const x of saidas) if (x.reason === 'estorno') x.velha = x.date !== ultimo[x.source]
+  // Saiu de uma conta sua e entrou em outra.
+  const mudou = x => /pix|ted|doc|transf/i.test(x.title)
+  for (const e of entradas) if (livre(e)) {
+    const s = par(e, s => s.source !== e.source && Math.abs(dias(e, s)) <= 1 && (mudou(s) || mudou(e)))
+    if (s) for (const x of [e, s]) Object.assign(x, { reason: 'propria', ignored: true })
+  }
+  // Entrou e saiu o mesmo valor no mesmo dia: só avisa, quem decide é a pessoa.
+  for (const e of entradas) if (livre(e)) { const s = par(e, s => s.date === e.date); if (s) for (const x of [e, s]) x.reason = 'passagem' }
+  return linhas
 }
 
 // Compara com o que já temos. A mesma compra pode voltar com outro código quando a fatura fecha.
 export function conciliar(guardadas, recebidas) {
   const porId = new Map(guardadas.map(g => [g.bank_id, g])), vieram = new Set(recebidas.map(r => r.bank_id)), sumidas = guardadas.filter(g => !vieram.has(g.bank_id))
-  const dias = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5, novas = [], mudar = []
+  const dias = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5, novas = [], mudar = [], apagar = []
   for (const r of recebidas) {
+    const { ignored, velha, ...campos } = r
     let g = porId.get(r.bank_id)
+    if (velha && !g?.entry_id) { if (g) apagar.push(g.id); continue }
     if (!g) {
-      const i = sumidas.findIndex(s => s.account === r.account && s.kind === r.kind && Number(s.amount) === r.amount && s.part === r.part && s.parts === r.parts
+      const i = sumidas.findIndex(s => s.account === r.account && s.source === r.source && s.kind === r.kind && Number(s.amount) === r.amount && s.part === r.part && s.parts === r.parts
         && dias(s.date, r.date) <= (s.title.slice(0, 8).toLowerCase() === r.title.slice(0, 8).toLowerCase() ? 35 : 3))
-      if (i < 0) { novas.push(r); continue }
+      if (i < 0) { novas.push({ ...campos, ignored }); continue }
       g = sumidas.splice(i, 1)[0]
     }
-    const { ignored, ...campos } = r // a escolha da pessoa de ignorar ou não fica como está
-    if (Object.keys(campos).some(k => k === 'amount' ? Number(g[k]) !== r[k] : g[k] !== r[k])) mudar.push({ id: g.id, ...campos })
+    // A escolha da pessoa de ignorar ou não fica como está, a menos que surja um motivo novo.
+    if (Object.keys(campos).some(k => k === 'amount' ? Number(g[k]) !== r[k] : (g[k] ?? null) !== (r[k] ?? null))) mudar.push({ id: g.id, ...campos, ...ignored && r.reason !== g.reason && !g.entry_id && { ignored } })
   }
-  return { novas, mudar, apagar: sumidas.filter(s => !s.entry_id).map(s => s.id) }
+  return { novas, mudar, apagar: [...apagar, ...sumidas.filter(s => !s.entry_id).map(s => s.id)] }
 }

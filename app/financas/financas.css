@@ -6,3 +6,4 @@
 .cartao .item .corpo b{font-weight:600}.cartao h2{display:flex;justify-content:space-between;align-items:center;gap:8px}.cartao h2 button{font-size:.9rem;font-weight:600;color:var(--forte)}
 .etiqueta{white-space:nowrap;font-size:.75rem;font-weight:600;color:var(--p0)}button.meta{text-align:left;width:100%;display:block}.filtro-quem{margin-bottom:12px;display:flex}
 .aceitar{flex:none;width:44px;padding:0;border-radius:50%;color:var(--forte);font-weight:700}.conferir{margin:0 0 14px}
+.regra:not(:has([name=sempre]:checked))>div{display:none}

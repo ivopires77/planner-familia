@@ -23,13 +23,13 @@ function real() {
     entrar: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
     sair: async () => { const { error } = await sb.auth.signOut({ scope: 'local' }); if (error) throw error },
     carregar: async () => {
-      const [pessoas, faturas, donos, banco, ...l] = await Promise.all([sb.from('profiles').select('*').order('created_at').then(ok), todas('fin_invoices', 'card_id', 'month'), sb.from('fin_bank_owners').select('synced_at').then(ok), todas('fin_bank', 'date', 'id'), ...Object.values(TABELAS).map(t => todas(t, 'created_at', 'id'))])
-      return { pessoas, faturas, banco, ligado: donos[0] ?? null, ...Object.fromEntries(Object.keys(TABELAS).map((k, i) => [k, l[i]])) }
+      const [pessoas, faturas, donos, banco, regras, ...l] = await Promise.all([sb.from('profiles').select('*').order('created_at').then(ok), todas('fin_invoices', 'card_id', 'month'), sb.from('fin_bank_owners').select('synced_at').then(ok), todas('fin_bank', 'date', 'id'), todas('fin_rules', 'created_at', 'id'), ...Object.values(TABELAS).map(t => todas(t, 'created_at', 'id'))])
+      return { pessoas, faturas, banco, regras, ligado: donos[0] ?? null, ...Object.fromEntries(Object.keys(TABELAS).map((k, i) => [k, l[i]])) }
     },
     criar: async (t, x) => ok(await sb.from(t).insert(x)),
     mudar: async (t, filtro, campos) => { if (!ok(await sb.from(t).update(campos).match(filtro).select()).length) throw new Error('Este item não existe mais. Atualize a tela.') },
     apagar: async (t, filtro) => ok(await sb.from(t).delete().match(filtro)),
-    lancar: async ({ ids, title, category, shared, card_id }) => ok(await sb.rpc('fin_launch', { ids, new_title: title, new_category: category, is_shared: shared, card: card_id })),
+    lancar: async ({ ids, title, category, shared, card_id, desvio, extra }) => ok(await sb.rpc('fin_launch', { ids, new_title: title, new_category: category, is_shared: shared, card: card_id, month_shift: desvio, is_extra: extra })),
     marcar: async (ids, x) => ok(await sb.from('fin_bank').update(x).in('id', ids)),
     lerBanco: async () => {
       const { data, error } = await sb.functions.invoke('banco', { body: {} })
@@ -50,28 +50,29 @@ function demonstracao() {
   const viagem = x({ title: 'Viagem de férias', target: 6000, deadline: `${Number(m.slice(0, 4)) + 1}-07-01` })
   const b = {
     pessoas: [{ user_id: 'p1', name: 'Pessoa 1' }, { user_id: 'p2', name: 'Pessoa 2' }],
-    fin_cards: [nubo, meu], fin_invoices: [], fin_savings: [viagem],
+    fin_cards: [nubo, meu], fin_invoices: [], fin_rules: [], fin_savings: [viagem],
     fin_bills: [luz, x({ title: 'Escola', category: 'Escola', amount: 890, due_day: 5, remind_days: 1, first_month: somarMes(m, -2), last_month: null }), x({ title: 'Internet', category: 'Casa', amount: 119.9, due_day: 30, remind_days: 1, first_month: somarMes(m, -2), last_month: null })],
     fin_limits: [x({ category: 'Mercado', amount: 1200 }), x({ category: 'Lazer', amount: 250 })],
     fin_entries: [L('entrada', 'Salário', 'Salário', 5200, 5), L('entrada', 'Salário', 'Salário', 3100, 6, { owner_id: 'p2', shared: false }), L('gasto', 'Mercado do mês', 'Mercado', 640.35, 7), L('gasto', 'Feira', 'Mercado', 86.5, 14, { owner_id: 'p2' }),
       L('gasto', 'Luz', 'Casa', 204.77, 9, { bill_id: luz.id }), L('gasto', 'Pizza', 'Lazer', 98, 12, { card_id: nubo.id }), L('gasto', 'Cinema', 'Lazer', 180, 13), L('gasto', 'Presente surpresa', 'Outros', 150, 11, { shared: false, card_id: meu.id }), L('guardar', 'Viagem de férias', 'Economia', 400, 8, { saving_id: viagem.id }),
       ...[0, 1, 2, 3].map(i => L('gasto', 'Carrinho de bebê', 'Filhos', 225, 2, { card_id: nubo.id, group_id: 'g', part: i + 1, parts: 4, month: somarMes(m, i) }))],
   }
-  const K = (title, category, amount, d, o = {}) => ({ id: `d${n++}`, owner_id: 'p1', account: 'cartao', kind: 'gasto', title, category, amount, date: dia(d), month: somarMes(m, 1), part: 1, parts: 1, purchase: null, ignored: false, entry_id: null, ...o })
-  b.fin_bank = [K('PADARIA DO BAIRRO', 'Lazer', 32.4, 20), K('POSTO AVENIDA', 'Transporte', 180, 18), K('CINEMA SHOPPING', 'Lazer', 180, 13, { account: 'conta', month: m }), K('Pix recebido', 'Outros', 250, 15, { account: 'conta', kind: 'entrada', month: m }), K('PAGAMENTO DE FATURA', 'Outros', 323, 5, { account: 'conta', month: m, ignored: true }),
+  const K = (title, category, amount, d, o = {}) => ({ id: `d${n++}`, owner_id: 'p1', account: 'cartao', kind: 'gasto', title, category, amount, date: dia(d), month: somarMes(m, 1), part: 1, parts: 1, purchase: null, ignored: false, reason: null, source: 'c1', source_name: 'Banco A', entry_id: null, ...o })
+  b.fin_bank = [K('PADARIA DO BAIRRO', 'Lazer', 32.4, 20), K('POSTO AVENIDA', 'Transporte', 180, 18), K('CINEMA SHOPPING', 'Lazer', 180, 13, { account: 'conta', month: m }), K('Pix recebido', 'Outros', 250, 15, { account: 'conta', kind: 'entrada', month: m, reason: 'passagem' }), K('13 SALARIO', 'Salário', 2000, 18, { account: 'conta', kind: 'entrada', month: m }), K('BOLETO ESCOLA NATAÇÃO', 'Outros', 130, 19, { account: 'conta', month: m }), K('Compra no débito', 'Outros', 47.9, 17, { account: 'conta', month: m }), K('PADARIA*DO BAIRRO 22', 'Lazer', 18, 21, { source: 'c2', source_name: 'Banco B' }),
+    ...[120, 80].map(v => K('PARCELA EMPRESTIMO', 'Outros', v, 20, { account: 'conta', month: m, ignored: true, reason: 'estorno', source_name: 'Banco B' })), K('PAGAMENTO DE FATURA', 'Outros', 323, 5, { account: 'conta', month: m, ignored: true, reason: 'fatura' }),
     ...[2, 3, 4].map(i => K('LOJA DE MOVEIS', 'Casa', 150, 9, { part: i, parts: 4, purchase: 'moveis', month: somarMes(m, i - 1) }))]
   const vejo = l => l.filter(i => i.shared || i.owner_id === eu), bate = f => i => Object.entries(f).every(([k, v]) => i[k] === v)
   return {
     demo: true, trocar: () => { eu = eu === 'p1' ? 'p2' : 'p1' }, sessao: async () => ({ id: eu }), aoMudar() {},
-    carregar: async () => structuredClone({ pessoas: b.pessoas, faturas: b.fin_invoices, ligado: eu === 'p1' ? { synced_at: new Date().toISOString() } : null, banco: b.fin_bank.filter(i => i.owner_id === eu), ...Object.fromEntries(Object.entries(TABELAS).map(([k, t]) => [k, vejo(b[t])])) }),
+    carregar: async () => structuredClone({ pessoas: b.pessoas, faturas: b.fin_invoices, regras: b.fin_rules.filter(i => i.owner_id === eu), ligado: eu === 'p1' ? { synced_at: new Date().toISOString() } : null, banco: b.fin_bank.filter(i => i.owner_id === eu), ...Object.fromEntries(Object.entries(TABELAS).map(([k, t]) => [k, vejo(b[t])])) }),
     criar: async (t, l) => { for (const i of [l].flat()) {
       const pai = b.fin_bills.find(p => p.id === i.bill_id) ?? b.fin_savings.find(p => p.id === i.saving_id)
-      b[t].push(x({ owner_id: eu, shared: false, card_id: null, bill_id: null, saving_id: null, group_id: null, part: 1, parts: 1, ...i, ...pai && { shared: pai.shared } }))
+      b[t].push(x({ owner_id: eu, shared: false, card_id: null, bill_id: null, saving_id: null, group_id: null, part: 1, parts: 1, extra: false, ...i, ...pai && { shared: pai.shared } }))
     } },
-    mudar: async (t, f, campos) => { for (const i of vejo(b[t]).filter(bate(f))) Object.assign(i, campos) },
+    mudar: async (t, f, campos) => { for (const i of (t === 'fin_rules' ? b[t] : vejo(b[t])).filter(bate(f))) Object.assign(i, campos) },
     apagar: async (t, f) => { b[t] = b[t].filter(i => !bate(f)(i)); for (const k of b.fin_bank) if (k.entry_id && !b.fin_entries.some(e => e.id === k.entry_id)) k.entry_id = null },
-    lancar: async ({ ids, title, category, shared, card_id }) => { const g = `g${n++}`; for (const k of b.fin_bank.filter(i => ids.includes(i.id))) {
-      const e = x({ owner_id: eu, shared, kind: k.kind, title, category, amount: k.amount, date: k.date, month: k.month, card_id: k.account === 'cartao' ? card_id : null, bill_id: null, saving_id: null, group_id: k.parts > 1 ? g : null, part: k.part, parts: k.parts })
+    lancar: async ({ ids, title, category, shared, card_id, desvio, extra }) => { const g = `g${n++}`; for (const k of b.fin_bank.filter(i => ids.includes(i.id))) {
+      const e = x({ owner_id: eu, shared, kind: k.kind, title, category, amount: k.amount, date: k.date, extra: k.kind === 'entrada' && extra, month: k.account === 'cartao' ? k.month : somarMes(k.month, desvio), card_id: k.account === 'cartao' ? card_id : null, bill_id: null, saving_id: null, group_id: k.parts > 1 ? g : null, part: k.part, parts: k.parts })
       b.fin_entries.push(e); k.entry_id = e.id; k.ignored = false
     } },
     marcar: async (ids, o) => { for (const k of b.fin_bank) if (ids.includes(k.id)) Object.assign(k, o) },
