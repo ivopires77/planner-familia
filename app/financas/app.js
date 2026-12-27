@@ -1,6 +1,6 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
-import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, contasDoMes, usoDoLimite, guardado } from './contas.js'
+import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -11,7 +11,7 @@ const nomeMes = (m, o = { month: 'long' }) => fmt(m, o)
 const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['Roxo', '#6b45b0'], rosa: ['Rosa', '#ad376c'], ambar: ['Âmbar', '#d9962b'] }
 const GASTOS = ['Mercado', 'Casa', 'Filhos', 'Escola', 'Saúde', 'Transporte', 'Lazer', 'Roupas', 'Outros'], ENTRADAS = ['Salário', 'Extra', 'Outros']
 const tema = window.tema, app = $('#app'), janela = $('#janela')
-const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', pessoas: [], cartoes: [], contas: [], economias: [], limites: [], lancamentos: [], faturas: [] }
+const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', pessoas: [], cartoes: [], contas: [], economias: [], limites: [], lancamentos: [], faturas: [], banco: [], ligado: null }
 
 let relogio
 function avisar(m, erro) {
@@ -47,7 +47,7 @@ const nomeCartao = id => E.cartoes.find(c => c.id === id)?.name ?? 'Cartão'
 function desenhar() {
   const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(E.pessoas.find(p => p.user_id === E.eu.id).name)}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
-    <main>${{ resumo: telaResumo, contas: telaContas, cartoes: telaCartoes, planos: telaPlanos, ajustes: telaAjustes }[E.aba]()}</main>
+    <main>${{ resumo: telaResumo, contas: telaContas, cartoes: telaCartoes, planos: telaPlanos, conferir: telaConferir, ajustes: telaAjustes }[E.aba]()}</main>
     <nav>${aba('resumo', 'Resumo')}${aba('contas', 'Contas')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button>${aba('cartoes', 'Cartões')}${aba('planos', 'Planos')}</nav>`
 }
 function linhaLancamento(x) {
@@ -58,10 +58,23 @@ function linhaLancamento(x) {
 function telaResumo() {
   const r = resumo(E, E.mes, E.quem), l = [...r.lista].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
   return `${topo(nomeMes(E.mes, { month: 'long', year: 'numeric' }), { tudo: 'O seu e o da casa', meu: 'Só o que é particular seu', casa: 'O que os dois dividem' }[E.quem])}${barraMes()}
-    <section class="saldo"><small>${r.sobrou < 0 ? 'Faltou no mês' : 'Sobrou no mês'}</small><strong>${rs(r.sobrou)}</strong><dl><div><dt>Entrou</dt><dd>${rs(r.entrou)}</dd></div><div><dt>Gastou</dt><dd>${rs(r.gastou)}</dd></div><div><dt>Guardou</dt><dd>${rs(r.guardou)}</dd></div></dl>
+    ${avisoBanco()}<section class="saldo"><small>${r.sobrou < 0 ? 'Faltou no mês' : 'Sobrou no mês'}</small><strong>${rs(r.sobrou)}</strong><dl><div><dt>Entrou</dt><dd>${rs(r.entrou)}</dd></div><div><dt>Gastou</dt><dd>${rs(r.gastou)}</dd></div><div><dt>Guardou</dt><dd>${rs(r.guardou)}</dd></div></dl>
       ${r.falta ? `<p>Ainda há ${rs(r.falta)} em contas a pagar. Depois delas: <b>${rs(r.sobrou - r.falta)}</b></p>` : ''}</section>
     <div class="duas"><section class="cartao"><h2>Lançamentos</h2>${l.length ? `<ul>${l.map(linhaLancamento).join('')}</ul>` : '<p class="vazio">Nada lançado neste mês. Toque no + para começar.</p>'}</section>
     ${r.categorias.length ? `<section class="cartao"><h2>Para onde foi</h2>${r.categorias.map(([c, v]) => medida(c, v, r.gastou, rs(v))).join('')}</section>` : ''}</div>`
+}
+function avisoBanco() {
+  const n = E.ligado ? grupos(E.banco).length : 0
+  return n ? `<button class="principal largo conferir" data-a="aba" data-v="conferir">${n} ${n > 1 ? 'compras' : 'compra'} do banco para conferir</button>` : ''
+}
+function telaConferir() {
+  const l = grupos(E.banco), fora = E.banco.filter(x => x.ignored && !x.entry_id).sort((a, b) => b.date.localeCompare(a.date)), h = E.ligado?.synced_at
+  const linha = x => { const s = sugestao(E, x), igual = parecido(E, x), mais = x.quantas - 1
+    return `<li class="item"><button class="corpo" data-a="conferir" data-id="${x.id}"><b>${esc(s.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${x.account === 'cartao' ? 'Cartão' : 'Conta'}${x.parts > 1 ? ` · ${x.part} de ${x.parts}` : ''} · ${esc(s.category)}${s.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}${mais ? ` · e mais ${mais} ${mais > 1 ? 'parcelas' : 'parcela'}` : ''}${igual ? '<br><span class="atraso">Talvez você já tenha lançado</span>' : ''}</small></button>
+      <span class="valor ${x.kind === 'entrada' ? 'mais-dinheiro' : ''}">${x.kind === 'entrada' ? '+' : '−'} ${rs(cent(x.amount))}</span>${igual ? '' : `<button class="aceitar" data-a="aceitar" data-id="${x.id}" aria-label="Lançar ${esc(s.title)}">✓</button>`}</li>` }
+  return `${topo('Para conferir', h ? `Lido do banco ${new Date(h).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não li o banco')}
+    <section class="cartao"><p class="nota">Só você vê esta lista. Toque no ✓ para lançar como está, ou no nome para mudar a categoria e dividir com a casa.</p>${l.length ? `<ul>${l.map(linha).join('')}</ul>` : '<p class="vazio">Tudo conferido.</p>'}<button class="largo" data-a="ler-banco">Buscar no banco agora</button></section>
+    ${fora.length ? `<section class="cartao"><h2>Ignorados</h2><p class="nota">Pagamento de fatura e transferência entre suas contas não contam como gasto.</p><ul>${fora.map(x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${rs(cent(x.amount))}</small></div><button data-a="voltar" data-id="${x.id}">Voltar</button></li>`).join('')}</ul></section>` : ''}`
 }
 function telaContas() {
   const l = contasDoMes(E, E.mes, E.quem), falta = l.filter(c => !c.pago).reduce((t, c) => t + c.valor, 0), h = hoje()
@@ -94,6 +107,7 @@ function telaPlanos() {
 const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join(' e ')))}
   <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-k="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>${seg('tema', 'modo', { claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }, tema.modo)}</section>
   <section class="cartao"><h2>Quem vê o quê</h2><p>Tudo o que você lança é só seu. Para dividir, marque <b>Da casa</b>: aí os dois veem e podem alterar.</p></section>
+  <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras ficam em Para conferir até você lançar.</p><button data-a="aba" data-v="conferir">Abrir Para conferir</button>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p>'}</section>
   <section class="cartao"><h2>Avisos de vencimento</h2><p>Chegam pelo Google Agenda, às 9h. Cada um precisa ter conectado a própria agenda no planner.</p><a class="botao" href="../">Abrir o planner</a></section>
   <button class="perigo largo" data-a="sair">Sair da conta</button>`
 const telaEntrar = () => { app.innerHTML = `<main class="entrada"><img class="logo" src="logo.svg" alt="" width="88" height="88"><h1>Finanças da casa</h1><p>Use o mesmo e-mail e senha do planner.</p><form data-f="entrar"><label>E-mail<input name="email" type="email" autocomplete="email" required></label><label>Senha<input name="senha" type="password" autocomplete="current-password" required></label><button class="principal">Entrar</button></form></main>` }
@@ -124,6 +138,14 @@ const formularios = {
         <div data-cartao hidden>${novo ? `<div class="duplo">${campo('Parcelas', `<select name="parts">${opcoes(Array.from({ length: 48 }, (_, i) => [i + 1, i ? `${i + 1}x` : 'À vista']), 1)}</select>`)}<div data-parcelado>${campo('Começar da parcela', '<select name="de"></select>')}</div></div>` : ''}<p class="nota" data-dica></p></div>` : ''}
       ${casa(x, ligado)}`, x.id && (parcelado ? ['fin_entries', 'group_id', x.group_id, `Apagar as ${x.parts} parcelas`] : ['fin_entries', 'id', x.id]))
   },
+  conferir(x) {
+    const s = sugestao(E, x), igual = parecido(E, x), cartao = s.card_id ?? ultimoCartao()
+    abrir('Conferir', 'conferir', `<input type="hidden" name="id" value="${x.id}"><p class="nota">${esc(x.title)} · ${fmt(x.date, { day: 'numeric', month: 'long' })} · ${rs(cent(x.amount))}${x.parts > 1 ? ` · parcela ${x.part} de ${x.parts}${x.quantas > 1 ? `, lança ${x.quantas} parcelas` : ''}` : ''}</p>
+      ${igual ? `<p class="nota"><b>Parece com:</b> ${esc(igual.title)}, ${fmt(igual.date, { day: 'numeric', month: 'short' })}</p><button type="button" class="largo" data-a="e-o-mesmo" data-id="${x.id}" data-e="${igual.id}">É o mesmo, não lançar de novo</button>` : ''}
+      ${texto('O que é?', 'title', s.title)}${categorias(x.kind === 'gasto' ? GASTOS : ENTRADAS, s.category)}
+      ${x.account === 'cartao' ? E.cartoes.length ? campo('Qual cartão', `<select name="card_id">${opcoes(E.cartoes.map(c => [c.id, c.name]), cartao)}</select>`) : '<p class="nota">Cadastre o cartão antes de lançar, para a compra entrar na fatura.</p>' : ''}${casa(s)}`)
+    $('button.principal', janela).insertAdjacentHTML('afterend', `<button type="button" class="largo" data-a="ignorar" data-id="${x.id}">Ignorar</button>`)
+  },
   conta: x => abrir(x.id ? 'Editar conta' : 'Nova conta a pagar', 'conta', `${oculto(x)}${texto('Qual conta?', 'title', x.title, 'Luz, escola, aluguel…')}<div class="duplo">${valor('Valor aproximado', 'amount', x.amount)}${dias('Vence', 'due_day', x.due_day ?? 10)}</div>${categorias(GASTOS, x.category ?? 'Casa')}
     ${campo('Repete', `<select name="repete">${opcoes([['sempre', 'Todo mês'], ['uma', `Só em ${nomeMes(x.first_month ?? E.mes)}`], ...(x.id ? [['fim', `Até ${nomeMes(E.mes)} e depois para`]] : [])], x.last_month ? x.last_month === x.first_month ? 'uma' : 'fim' : 'sempre')}</select>`)}${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_bills', 'id', x.id]),
   cartao: x => abrir(x.id ? 'Editar cartão' : 'Novo cartão', 'cartao', `${oculto(x)}${texto('Nome do cartão', 'name', x.name, 'Um apelido')}<p class="nota">Use só um apelido. Nunca coloque o número do cartão.</p><div class="duplo">${dias('Fecha', 'closing_day', x.closing_day ?? 28)}${dias('Vence', 'due_day', x.due_day ?? 5)}</div>${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_cards', 'id', x.id]),
@@ -149,6 +171,23 @@ function ajustarForm() {
 }
 
 // ---------- ações ----------
+const ultimoCartao = () => { let v; try { v = localStorage.getItem('fin-cartao') } catch { /* sem armazenamento */ } return E.cartoes.some(c => c.id === v) ? v : E.cartoes.length === 1 ? E.cartoes[0].id : null }
+const doBanco = id => { const g = grupos(E.banco).find(x => x.id === id); if (!g) throw new Error('Esta compra já foi conferida. Atualize a tela.'); return g }
+async function lancar(x, s) {
+  if (x.account === 'cartao') {
+    if (!s.card_id) throw new Error(E.cartoes.length ? 'Escolha o cartão' : 'Cadastre o cartão primeiro, na aba Cartões')
+    try { localStorage.setItem('fin-cartao', s.card_id) } catch { /* só não lembra da escolha */ }
+  }
+  await api.lancar({ ids: x.ids, ...s, card_id: x.account === 'cartao' ? s.card_id : null })
+  if (x.account === 'cartao') sincronizar()
+}
+let lendo = false
+async function lerBanco(aviso) {
+  if (lendo || !E.ligado) return
+  lendo = true
+  try { const r = await api.lerBanco(); if (!janela.open) await recarregar(); if (aviso) avisar(r.novas ? `${r.novas} ${r.novas > 1 ? 'novidades' : 'novidade'} do banco` : 'Nada novo no banco') } finally { lendo = false }
+}
+const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
 const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias' }
 const acoes = {
   aba: b => { E.aba = b.dataset.v; desenhar(); scrollTo(0, 0) },
@@ -169,6 +208,27 @@ const acoes = {
     formularios[v]({})
   },
   editar: b => formularios[b.dataset.t](E[LISTA[b.dataset.t]].find(x => x.id === b.dataset.id)),
+  conferir: b => formularios.conferir(doBanco(b.dataset.id)),
+  aceitar: async b => {
+    const x = doBanco(b.dataset.id), s = sugestao(E, x)
+    if (x.account === 'cartao') s.card_id ??= ultimoCartao()
+    if (x.account === 'cartao' && !s.card_id && E.cartoes.length) return formularios.conferir(x)
+    b.disabled = true
+    try { await lancar(x, s) } catch (e) { b.disabled = false; throw e }
+    await recarregar()
+  },
+  ignorar: async b => { await api.marcar(doBanco(b.dataset.id).ids, { ignored: true }); janela.close(); await recarregar() },
+  voltar: async b => { await api.marcar([b.dataset.id], { ignored: false }); await recarregar() },
+  'e-o-mesmo': async b => {
+    // Numa compra parcelada, cada parcela do banco encontra a parcela lançada à mão.
+    const x = doBanco(b.dataset.id), l = E.lancamentos.find(e => e.id === b.dataset.e)
+    for (const k of E.banco.filter(i => x.ids.includes(i.id))) {
+      const par = k.id === x.id ? l : l.group_id && E.lancamentos.find(e => e.group_id === l.group_id && e.part === k.part)
+      if (par) await api.marcar([k.id], { entry_id: par.id })
+    }
+    janela.close(); await recarregar()
+  },
+  'ler-banco': async b => { b.disabled = true; b.textContent = 'Lendo o banco…'; try { await lerBanco(true) } finally { if (b.isConnected) desenhar() } },
   apagar: async b => {
     if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para apagar'; return }
     await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (b.dataset.t !== 'fin_limits') sincronizar()
@@ -177,6 +237,7 @@ const acoes = {
 const reais = c => c / 100, dividir = e => e.shared ? { shared: e.shared.checked } : {}
 const gravar = async (t, id, x) => id ? api.mudar(t, { id }, x) : api.criar(t, x)
 const envios = {
+  conferir: (d, e) => lancar(doBanco(d.id), { title: d.title.trim(), category: d.category, shared: e.shared.checked, card_id: d.card_id || null }),
   entrar: d => api.entrar(d.email, d.senha),
   lancamento: async (d, e) => {
     const x = E.lancamentos.find(l => l.id === d.id), base = { title: d.title.trim(), ...d.category && { category: d.category }, ...dividir(e) }
@@ -243,6 +304,7 @@ async function entrou(u) {
   if (E.eu?.id === u.id) return
   E.eu = u
   try { await recarregar() } catch (e) { E.eu = null; throw e }
+  lerSeVelho()
 }
 api.aoMudar((ev, u) => {
   if (ev === 'SIGNED_OUT') return location.reload()

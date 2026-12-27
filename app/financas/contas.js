@@ -47,3 +47,19 @@ export function contasDoMes(d, m, quem = 'tudo') {
 // O limite da casa soma os gastos da casa; o meu soma só os meus particulares.
 export const usoDoLimite = (d, l, m) => soma(d.lancamentos.filter(x => x.kind === 'gasto' && x.month === m && x.category === l.category && x.shared === l.shared && (l.shared || x.owner_id === l.owner_id)))
 export const guardado = (d, id) => soma(d.lancamentos.filter(x => x.saving_id === id))
+
+// ---------- vindo do banco ----------
+// Uma linha por compra: as parcelas da mesma compra andam juntas.
+export function grupos(banco) {
+  const g = new Map()
+  for (const x of banco) if (!x.ignored && !x.entry_id) { const k = x.purchase ?? x.id; g.has(k) ? g.get(k).push(x) : g.set(k, [x]) }
+  return [...g.values()].map(l => { l.sort((a, b) => a.part - b.part); return { ...l[0], ids: l.map(x => x.id), quantas: l.length } }).sort((a, b) => b.date.localeCompare(a.date))
+}
+export const parecido = (d, x) => d.lancamentos.find(l => l.kind === x.kind && cent(l.amount) === cent(x.amount) && l.part === x.part && !d.banco.some(b => b.entry_id === l.id)
+  && (l.bill_id ? l.month === x.month : Math.abs(data(l.date) - data(x.date)) <= 4 * 864e5 + 36e5))
+// Aprende com a última vez que a pessoa lançou algo com o mesmo nome no banco.
+export function sugestao(d, x) {
+  const antes = d.banco.filter(b => b.entry_id && b.title.toLowerCase() === x.title.toLowerCase()).sort((a, b) => b.date.localeCompare(a.date))[0]
+  const l = antes && d.lancamentos.find(e => e.id === antes.entry_id)
+  return l ? { title: l.title, category: l.category, shared: l.shared, card_id: l.card_id } : { title: x.title, category: x.category, shared: false, card_id: null }
+}
