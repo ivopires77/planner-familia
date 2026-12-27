@@ -1,0 +1,311 @@
+import { api } from './dados.js'
+import { iso, data, somar, segunda, hoje, idade, progresso } from './datas.js'
+
+const $ = (s, r = document) => r.querySelector(s)
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+const fmt = (s, o) => data(s).toLocaleDateString('pt-BR', o)
+const num = v => Number(v).toLocaleString('pt-BR')
+const AREAS = { pessoal: 'Pessoal', casal: 'Casal', familia: 'Família', filhos: 'Filhos' }
+const app = $('#app'), janela = $('#janela')
+
+const E = { eu: null, aba: 'semana', semana: segunda(hoje()), esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
+  familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], ocupado: [], google: { conectado: false, eventos: [] } }
+
+const pessoa = id => id ? E.pessoas.find(p => p.user_id === id)?.name ?? 'Alguém' : 'Os dois'
+const cor = id => id ? `p${E.pessoas.findIndex(p => p.user_id === id) + 1}` : 'p0'
+const podeMeta = m => m.owner_id === E.eu.id || m.area !== 'pessoal'
+const podeTarefa = t => t.owner_id === E.eu.id || (!t.private && (!t.assignee_id || t.assignee_id === E.eu.id))
+
+let relogio
+function avisar(m, erro) {
+  const a = $('#aviso'); a.textContent = m; a.className = erro ? 'on erro' : 'on'
+  clearTimeout(relogio); relogio = setTimeout(() => { a.className = '' }, erro ? 6000 : 3000)
+}
+const TRADUZ = [[/Invalid login credentials/i, 'E-mail ou senha incorretos'], [/Email not confirmed/i, 'Confirme seu e-mail pelo link que enviamos'],
+  [/already registered/i, 'Este e-mail já tem conta. Use Entrar.'], [/Password should/i, 'Escolha uma senha mais forte, com pelo menos 8 caracteres'],
+  [/rate limit|only request this after/i, 'Muitas tentativas. Espere um pouco e tente de novo.'], [/Failed to fetch|Load failed|NetworkError/i, 'Sem conexão com a internet'],
+  [/signups not allowed/i, 'Novos cadastros estão fechados']]
+const erro = e => { console.error(e); avisar(TRADUZ.find(([r]) => r.test(e.message))?.[1] ?? e.message, true) }
+
+// ---------- carregar ----------
+async function recarregar() {
+  Object.assign(E, await api.carregar())
+  if (!E.familia) return telaFamilia()
+  await carregarSemana()
+}
+let pedido = 0
+async function carregarSemana() {
+  const n = ++pedido, s = E.semana
+  const o = await api.ocupado(s, somar(s, 6))
+  if (n !== pedido) return
+  E.ocupado = o; E.google.eventos = []
+  desenhar()
+  const fim = data(somar(s, 7))
+  try {
+    const g = await api.agenda({ acao: 'eventos', de: data(s).toISOString(), ate: fim.toISOString() })
+    if (n !== pedido) return
+    E.google = g; desenhar()
+  } catch (e) { console.warn(e) }
+}
+let espera
+function sincronizar() {
+  clearTimeout(espera)
+  espera = setTimeout(() => api.agenda({ acao: 'sincronizar' }).then(r => { if (r.erro) avisar(r.erro, true) })
+    .catch(e => avisar(`Salvo no planner, mas a agenda não atualizou: ${e.message}`, true)), 800)
+}
+
+// ---------- telas ----------
+function desenhar() {
+  const abas = { semana: ['Semana', telaSemana], metas: ['Metas', telaMetas], filhos: ['Filhos', telaFilhos], ajustes: ['Ajustes', telaAjustes] }
+  app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(pessoa(E.eu.id))}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
+    <main>${abas[E.aba][1]()}</main>
+    <nav>${Object.entries(abas).map(([k, [n]]) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`).join('')}</nav>`
+}
+const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
+  semana: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  metas: '<path d="M5 21V4M5 5h13l-3 4 3 4H5"/>', filhos: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
+  ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
+const filtro = (nome, ops) => `<div class="seg" role="group">${Object.entries(ops).map(([k, v]) => `<button data-a="filtro" data-c="${nome}" data-v="${k}" aria-pressed="${E[nome] === k}">${v}</button>`).join('')}</div>`
+
+function telaSemana() {
+  const fim = somar(E.semana, 6), dias = Array.from({ length: 7 }, (_, i) => somar(E.semana, i))
+  const passa = t => (E.esfera === 'tudo' || t.sphere === E.esfera) && (E.quem === 'todos' || !t.assignee_id || t.assignee_id === E.eu.id)
+  const lista = E.tarefas.filter(t => t.date >= E.semana && t.date <= fim && passa(t))
+  const feitas = lista.filter(t => t.done).length
+  return `<header><div><h1>${E.semana === segunda(hoje()) ? 'Esta semana' : 'Semana'}</h1>
+      <p>${fmt(E.semana, { day: 'numeric', month: 'short' })} a ${fmt(fim, { day: 'numeric', month: 'short' })}${lista.length ? ` · ${feitas} de ${lista.length} feitas` : ''}</p></div>
+      <div class="setas"><button data-a="semana" data-v="-7" aria-label="Semana anterior">‹</button><button data-a="semana" data-v="0">Hoje</button><button data-a="semana" data-v="7" aria-label="Próxima semana">›</button></div></header>
+    <div class="filtros">${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div>
+    <div class="dias">${dias.map(d => {
+      const itens = [...lista.filter(t => t.date === d).map(t => ({ h: t.start_time ?? '', x: linhaTarefa(t) })),
+        ...(E.quem === 'todos' && E.esfera === 'tudo' ? E.ocupado.filter(o => o.date === d).map(o => ({ h: o.start_time, x: `<li class="item ocupado ${cor(o.user_id)}"><i></i><div><b>Ocupado</b><small>${hora(o)} · ${esc(pessoa(o.user_id))}</small></div></li>` })) : []),
+        ...(E.esfera === 'tudo' ? E.google.eventos.filter(g => noDia(g, d)).map(g => ({ h: g.dia_todo ? '' : horaLocal(g.inicio), x: `<li class="item google"><i></i><div><b>${esc(g.titulo)}</b><small>${g.dia_todo ? 'Dia todo' : horaLocal(g.inicio)} · Google Agenda, só você vê</small></div></li>` })) : [])]
+        .sort((a, b) => a.h.localeCompare(b.h))
+      return `<section class="dia ${d === hoje() ? 'hoje' : ''}"><h2><span>${fmt(d, { weekday: 'long' })}</span><em>${fmt(d, { day: 'numeric' })}</em><button data-a="nova-tarefa" data-v="${d}" aria-label="Adicionar em ${fmt(d, { weekday: 'long' })}">+</button></h2>
+        ${itens.length ? `<ul>${itens.map(i => i.x).join('')}</ul>` : '<p class="vazio">Livre</p>'}</section>`
+    }).join('')}</div>`
+}
+const horaLocal = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+const noDia = (g, d) => g.dia_todo ? g.inicio <= d && d < g.fim : iso(new Date(g.inicio)) === d
+const hora = t => t.start_time ? t.start_time.slice(0, 5) + (t.end_time ? `–${t.end_time.slice(0, 5)}` : '') : ''
+function linhaTarefa(t) {
+  const filho = E.filhos.find(f => f.id === t.child_id), meta = E.metas.find(m => m.id === t.goal_id), pode = podeTarefa(t)
+  const d = [hora(t), pessoa(t.assignee_id), t.sphere === 'profissional' ? 'Trabalho' : '', filho?.name, meta && `Meta: ${meta.title}`].filter(Boolean)
+  return `<li class="item ${cor(t.assignee_id)} ${t.done ? 'feita' : ''}"><input type="checkbox" data-a="feita" data-id="${t.id}" ${t.done ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Concluir ${esc(t.title)}">
+    <button class="corpo" data-a="tarefa" data-id="${t.id}"><b>${esc(t.title)}${t.private ? icone('cadeado') : ''}</b><small>${esc(d.join(' · '))}</small></button></li>`
+}
+
+function cartaoMeta(m) {
+  const p = progresso(m, E.tarefas), pai = E.metas.find(x => x.id === m.parent_id), filho = E.filhos.find(f => f.id === m.child_id)
+  const passos = E.tarefas.filter(t => t.goal_id === m.id)
+  const info = [m.area === 'pessoal' ? pessoa(m.owner_id) : AREAS[m.area], m.sphere === 'profissional' ? 'Profissional' : '', filho?.name, m.horizon === 'longo' ? `até ${m.year}` : ''].filter(Boolean)
+  const v = m.target_value ? (m.unit === 'R$' ? `R$ ${num(m.current_value)} de R$ ${num(m.target_value)}` : `${num(m.current_value)} de ${num(m.target_value)} ${m.unit}`)
+    : passos.length ? `${passos.filter(t => t.done).length} de ${passos.length} tarefas` : 'Sem tarefas ainda'
+  return `<li class="meta ${m.done ? 'feita' : ''}"><button class="corpo" data-a="meta" data-id="${m.id}"><small>${esc(info.join(' · '))}</small><b>${esc(m.title)}${m.private ? icone('cadeado') : ''}</b>
+    <span class="barra"><i style="width:${p}%"></i></span><small class="linha"><span>${m.done ? 'Conquistada!' : esc(v)}</span><span>${p}%</span></small>${pai ? `<small>Faz parte de: ${esc(pai.title)}</small>` : ''}</button>
+    <button class="passo" data-a="passo" data-id="${m.id}">+ Pôr na semana</button></li>`
+}
+function telaMetas() {
+  const l = E.metas.filter(m => m.horizon === E.horizonte && (E.horizonte === 'longo' || m.year === E.ano) && (E.area === 'todas' || m.area === E.area) && (E.esfera === 'tudo' || m.sphere === E.esfera))
+  return `<header><div><h1>Metas</h1><p>${E.horizonte === 'longo' ? 'O que queremos construir' : `O que queremos em ${E.ano}`}</p></div>
+      ${E.horizonte === 'ano' ? `<div class="setas"><button data-a="ano" data-v="-1" aria-label="Ano anterior">‹</button><strong>${E.ano}</strong><button data-a="ano" data-v="1" aria-label="Próximo ano">›</button></div>` : ''}</header>
+    <div class="filtros">${filtro('horizonte', { ano: 'Do ano', longo: 'Longo prazo' })}${filtro('area', { todas: 'Todas', ...AREAS })}${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div>
+    ${l.length ? `<ul class="metas">${l.map(cartaoMeta).join('')}</ul>` : '<p class="vazio grande">Nenhuma meta aqui ainda.</p>'}
+    <button class="principal largo" data-a="nova-meta">Criar meta</button>`
+}
+function telaFilhos() {
+  return `<header><div><h1>Filhos</h1><p>Metas e compromissos de cada um</p></div></header>
+    ${E.filhos.map(f => {
+      const ts = E.tarefas.filter(t => t.child_id === f.id && !t.done && t.date >= hoje()).slice(0, 5), ms = E.metas.filter(m => m.child_id === f.id && !m.done)
+      return `<section class="filho"><h2><span>${esc(f.name)}<small>${f.birth_date ? idade(f.birth_date) : ''}</small></span><button data-a="filho" data-id="${f.id}">Editar</button></h2>
+        ${f.notes ? `<p class="notas">${esc(f.notes)}</p>` : ''}
+        <h3>Próximos compromissos</h3>${ts.length ? `<ul>${ts.map(t => linhaTarefa(t).replace('<small>', `<small>${fmt(t.date, { day: 'numeric', month: 'short' })} · `)).join('')}</ul>` : '<p class="vazio">Nada marcado</p>'}
+        ${ms.length ? `<h3>Metas</h3><ul class="metas">${ms.map(cartaoMeta).join('')}</ul>` : ''}
+        <div class="acoes"><button data-a="nova-tarefa" data-v="${hoje()}" data-filho="${f.id}">+ Compromisso</button><button data-a="nova-meta" data-filho="${f.id}">+ Meta</button></div></section>`
+    }).join('')}
+    <button class="principal largo" data-a="filho">Adicionar filho</button>`
+}
+function telaAjustes() {
+  return `<header><div><h1>Ajustes</h1><p>${esc(E.familia.name)}</p></div></header>
+    <section class="cartao"><h2>Google Agenda</h2><p>${E.google.conectado ? 'Conectada. Suas tarefas e as dos dois entram na sua agenda, com aviso no celular.' : 'Conecte para receber os avisos no iPhone. Cada um conecta a própria conta.'}</p>
+      ${E.google.conectado ? '<div class="acoes"><button data-a="sincronizar">Atualizar agora</button><button data-a="desconectar">Desconectar</button></div>' : '<button class="principal" data-a="conectar">Conectar Google Agenda</button>'}
+      <p class="nota">Itens privados também vão para a sua agenda. Se você compartilha sua agenda do Google com alguém que pode editá-la, essa pessoa consegue vê-los por lá.</p></section>
+    <section class="cartao"><h2>Quem usa</h2><p>${E.pessoas.map(p => esc(p.name)).join(' e ')}</p>
+      ${E.pessoas.length < 2 ? `<p>Código de convite para a outra pessoa:</p><p class="codigo">${esc(E.familia.invite_code)}</p>` : ''}
+      <button data-a="nome">Mudar meu nome</button></section>
+    ${api.demo ? '' : '<button class="largo" data-a="sair">Sair da conta</button>'}`
+}
+
+// ---------- entrada ----------
+function telaEntrar(modo = 'entrar') {
+  const t = { entrar: 'Entrar', cadastrar: 'Criar conta', recuperar: 'Enviar link', nova: 'Salvar senha' }
+  app.innerHTML = `<main class="entrada"><h1>Planner da família</h1><p>Metas e semana, juntos.</p><form data-f="${modo}">
+    ${modo !== 'nova' ? '<label>E-mail<input name="email" type="email" autocomplete="email" required></label>' : ''}
+    ${modo !== 'recuperar' ? `<label>${modo === 'nova' ? 'Nova senha' : 'Senha'}<input name="senha" type="password" minlength="8" autocomplete="${modo === 'entrar' ? 'current' : 'new'}-password" required></label>` : ''}
+    <button class="principal">${t[modo]}</button></form>
+    ${modo === 'entrar' ? '<button data-a="modo" data-v="cadastrar">Criar minha conta</button><button data-a="modo" data-v="recuperar">Esqueci a senha</button>' : modo !== 'nova' ? '<button data-a="modo" data-v="entrar">Já tenho conta</button>' : ''}</main>`
+}
+function telaFamilia() {
+  app.innerHTML = `<main class="entrada"><h1>Quase lá</h1><p>Quem chega primeiro cria a família. A outra pessoa entra com o código.</p>
+    <form data-f="familia"><label>Seu nome<input name="eu" maxlength="40" required></label><label>Nome da família<input name="nome" maxlength="80" required></label><button class="principal">Criar família</button></form>
+    <form data-f="convite"><label>Seu nome<input name="eu" maxlength="40" required></label><label>Código de convite<input name="codigo" autocapitalize="characters" autocomplete="off" required></label><button>Entrar com código</button></form>
+    <button data-a="sair">Sair da conta</button></main>`
+}
+
+// ---------- formulários ----------
+const op = (v, n, s) => `<option value="${esc(v)}" ${String(v) === String(s ?? '') ? 'selected' : ''}>${esc(n)}</option>`
+const campo = (n, html) => `<label>${n}${html}</label>`
+function abrir(titulo, form, corpo, { apagar, travado } = {}) {
+  janela.innerHTML = `<form data-f="${form}"><h2>${titulo}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2>
+    ${travado ? '<p class="nota">Só quem criou pode alterar este item.</p>' : ''}<fieldset ${travado ? 'disabled' : ''}>${corpo}
+    ${travado ? '' : `<button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-id="${apagar[1]}">Apagar</button>` : ''}`}</fieldset></form>`
+  if (!janela.open) janela.showModal()
+  ajustarForm()
+}
+function formTarefa(t) {
+  const metas = E.metas.filter(m => !m.done || m.id === t.goal_id)
+  abrir(t.id ? 'Tarefa' : 'Nova tarefa', 'tarefa', `<input type="hidden" name="id" value="${esc(t.id)}">
+    ${campo('O que é?', `<input name="title" maxlength="200" value="${esc(t.title)}" required>`)}
+    <div class="duplo">${campo('Dia', `<input name="date" type="date" value="${t.date}" required>`)}${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', t.sphere)}${op('profissional', 'Profissional', t.sphere)}</select>`)}</div>
+    <div class="duplo">${campo('Começa', `<input name="start_time" type="time" value="${t.start_time?.slice(0, 5) ?? ''}">`)}${campo('Termina', `<input name="end_time" type="time" value="${t.end_time?.slice(0, 5) ?? ''}">`)}</div>
+    ${campo('Quem faz', `<select name="assignee_id">${op('', 'Os dois', t.assignee_id)}${E.pessoas.map(p => op(p.user_id, p.user_id === E.eu.id ? `${p.name} (eu)` : p.name, t.assignee_id)).join('')}</select>`)}
+    ${campo('Avisar no celular', `<select name="remind_min">${[['', 'Não avisar'], [0, 'Na hora'], [10, '10 minutos antes'], [30, '30 minutos antes'], [60, '1 hora antes'], [1440, '1 dia antes']].map(([v, n]) => op(v, n, t.remind_min)).join('')}</select>`)}
+    <p class="nota" data-semhora>Sem horário, o aviso chega às 20h do dia anterior.</p>
+    ${campo('Meta', `<select name="goal_id">${op('', 'Nenhuma', t.goal_id)}${metas.map(m => op(m.id, m.title, t.goal_id)).join('')}</select>`)}
+    ${E.filhos.length ? campo('Filho', `<select name="child_id">${op('', 'Nenhum', t.child_id)}${E.filhos.map(f => op(f.id, f.name, t.child_id)).join('')}</select>`) : ''}
+    ${t.id ? '' : campo('Repetir', `<select name="repetir">${op(1, 'Não repetir')}${op(4, 'Toda semana, por 4 semanas')}${op(12, 'Toda semana, por 12 semanas')}</select>`)}
+    ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(t.notes)}</textarea>`)}
+    ${!t.id || t.owner_id === E.eu.id ? `<label class="chave"><input type="checkbox" name="private" ${t.private ? 'checked' : ''}><span>Privado<small>Só você vê</small></span></label>
+    <label class="chave" data-ocupado><input type="checkbox" name="show_busy" ${t.show_busy ? 'checked' : ''}><span>Mostrar como "Ocupado"<small>A outra pessoa vê só o horário</small></span></label>` : ''}`,
+    { apagar: t.id && ['tasks', t.id], travado: t.id && !podeTarefa(t) })
+}
+function formMeta(m) {
+  const meu = !m.id || m.owner_id === E.eu.id
+  abrir(m.id ? 'Meta' : 'Nova meta', 'meta', `<input type="hidden" name="id" value="${esc(m.id)}">
+    ${campo('Qual é a meta?', `<input name="title" maxlength="200" value="${esc(m.title)}" required>`)}
+    <div class="duplo">${campo('De quem', `<select name="area">${Object.entries(AREAS).filter(([k]) => meu || k !== 'pessoal').map(([k, n]) => op(k, n, m.area)).join('')}</select>`)}${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', m.sphere)}${op('profissional', 'Profissional', m.sphere)}</select>`)}</div>
+    <div class="duplo">${campo('Prazo', `<select name="horizon">${op('ano', 'Do ano', m.horizon)}${op('longo', 'Longo prazo', m.horizon)}</select>`)}${campo('Ano', `<input name="year" type="number" min="2000" max="2200" value="${m.year}" required>`)}</div>
+    <div data-filho>${campo('Filho', `<select name="child_id">${op('', 'Todos', m.child_id)}${E.filhos.map(f => op(f.id, f.name, m.child_id)).join('')}</select>`)}</div>
+    <div data-pai>${campo('Faz parte de uma meta maior?', `<select name="parent_id">${op('', 'Não', m.parent_id)}${E.metas.filter(x => x.horizon === 'longo' && x.id !== m.id).map(x => op(x.id, x.title, m.parent_id)).join('')}</select>`)}</div>
+    <div class="triplo">${campo('Já tenho', `<input name="current_value" type="number" min="0" step="any" inputmode="decimal" value="${m.current_value ?? 0}">`)}${campo('Quero chegar a', `<input name="target_value" type="number" min="0" step="any" inputmode="decimal" value="${m.target_value ?? ''}">`)}${campo('Medida', `<input name="unit" maxlength="20" placeholder="R$, km…" value="${esc(m.unit)}">`)}</div>
+    <p class="nota">Sem número, o progresso vem das tarefas ligadas à meta.</p>
+    ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(m.notes)}</textarea>`)}
+    <label class="chave"><input type="checkbox" name="done" ${m.done ? 'checked' : ''}><span>Conquistada</span></label>
+    ${meu ? `<label class="chave" data-privado><input type="checkbox" name="private" ${m.private ? 'checked' : ''}><span>Privada<small>Só você vê</small></span></label>` : ''}`,
+    { apagar: m.id && ['goals', m.id], travado: m.id && !podeMeta(m) })
+}
+function formFilho(f) {
+  abrir(f.id ? 'Editar' : 'Adicionar filho', 'filho', `<input type="hidden" name="id" value="${esc(f.id)}">
+    ${campo('Nome', `<input name="name" maxlength="40" value="${esc(f.name)}" required>`)}${campo('Nascimento', `<input name="birth_date" type="date" max="${hoje()}" value="${f.birth_date ?? ''}">`)}
+    ${campo('Anotações', `<textarea name="notes" rows="4" maxlength="2000" placeholder="Escola, alergias, tamanho de roupa…">${esc(f.notes)}</textarea>`)}`, { apagar: f.id && ['children', f.id] })
+}
+function ajustarForm() {
+  const f = $('form', janela), e = f?.elements, mostrar = (s, v) => { const x = $(s, f); if (x) x.hidden = !v }
+  if (!f) return
+  if (f.dataset.f === 'tarefa') {
+    if (e.private?.checked) e.assignee_id.value = E.eu.id
+    e.assignee_id.disabled = !!e.private?.checked
+    e.end_time.disabled = !e.start_time.value
+    if (!e.start_time.value) e.end_time.value = ''
+    mostrar('[data-ocupado]', e.private?.checked && e.start_time.value)
+    mostrar('[data-semhora]', !e.start_time.value && e.remind_min.value !== '')
+  }
+  if (f.dataset.f === 'meta') {
+    mostrar('[data-privado]', e.area.value === 'pessoal'); mostrar('[data-filho]', e.area.value === 'filhos'); mostrar('[data-pai]', e.horizon.value === 'ano')
+  }
+}
+const novaTarefa = x => formTarefa({ title: '', date: hoje(), sphere: 'pessoal', assignee_id: E.eu.id, notes: '', ...x })
+
+// ---------- ações ----------
+const acoes = {
+  aba: b => { E.aba = b.dataset.v; desenhar(); scrollTo(0, 0) },
+  filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
+  semana: b => { E.semana = b.dataset.v === '0' ? segunda(hoje()) : somar(E.semana, Number(b.dataset.v)); return carregarSemana() },
+  ano: b => { E.ano += Number(b.dataset.v); desenhar() },
+  'nova-tarefa': b => novaTarefa({ date: b.dataset.v, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', assignee_id: b.dataset.filho ? null : E.eu.id }),
+  tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),
+  meta: b => formMeta(E.metas.find(m => m.id === b.dataset.id)),
+  'nova-meta': b => formMeta({ title: '', area: b.dataset.filho ? 'filhos' : E.area === 'todas' ? 'pessoal' : E.area, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', horizon: E.horizonte, year: E.horizonte === 'longo' ? E.ano + 5 : E.ano, notes: '', unit: '' }),
+  passo: b => { const m = E.metas.find(x => x.id === b.dataset.id); novaTarefa({ goal_id: m.id, child_id: m.child_id, sphere: m.sphere, private: m.private, assignee_id: m.area === 'pessoal' ? E.eu.id : null }) },
+  filho: b => formFilho(E.filhos.find(f => f.id === b.dataset.id) ?? { name: '', notes: '' }),
+  fechar: () => janela.close(),
+  apagar: async b => {
+    if (!confirm(b.dataset.t === 'tasks' ? 'Apagar esta tarefa? Não dá para desfazer.' : 'Apagar? As tarefas ligadas continuam no planner. Não dá para desfazer.')) return
+    await api.apagar(b.dataset.t, b.dataset.id); janela.close(); await recarregar(); if (b.dataset.t === 'tasks') sincronizar()
+  },
+  nome: () => abrir('Meu nome', 'nome', campo('Nome', `<input name="name" maxlength="40" value="${esc(pessoa(E.eu.id))}" required>`)),
+  conectar: async () => { location.href = (await api.agenda({ acao: 'conectar', fuso: Intl.DateTimeFormat().resolvedOptions().timeZone })).url },
+  sincronizar: async () => { const r = await api.agenda({ acao: 'sincronizar' }); if (r.erro) throw new Error(r.erro); avisar('Agenda atualizada') },
+  desconectar: async () => { if (!confirm('Desconectar? O que já está na sua agenda continua lá, mas não será mais atualizado.')) return; await api.agenda({ acao: 'desconectar' }); E.google = { conectado: false, eventos: [] }; desenhar() },
+  sair: () => api.sair(), modo: b => telaEntrar(b.dataset.v),
+  trocar: async () => { api.trocar(); E.eu = await api.sessao(); await recarregar() },
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-a]')
+  if (!b || b.type === 'checkbox') return
+  b.disabled = true
+  try { await acoes[b.dataset.a](b) } catch (e) { erro(e) } finally { b.disabled = false }
+})
+document.addEventListener('change', async ev => {
+  if (janela.contains(ev.target)) return ajustarForm()
+  if (ev.target.dataset.a !== 'feita') return
+  const t = E.tarefas.find(x => x.id === ev.target.dataset.id), done = ev.target.checked
+  try { await api.salvar('tasks', { id: t.id, done }); t.done = done; sincronizar() } catch (e) { erro(e) }
+  desenhar()
+})
+const nulo = v => v === '' || v == null ? null : v
+const envios = {
+  entrar: d => api.entrar(d.email, d.senha),
+  cadastrar: async d => { const r = await api.cadastrar(d.email, d.senha); if (!r.session) { telaEntrar(); avisar('Enviamos um link para o seu e-mail. Confirme e depois entre.') } },
+  recuperar: async d => { await api.recuperar(d.email); telaEntrar(); avisar('Se o e-mail tiver conta, o link chega em instantes.') },
+  nova: async d => { await api.novaSenha(d.senha); trocandoSenha = false; avisar('Senha alterada'); await recarregar() },
+  familia: async d => { await api.criarFamilia(d.nome, d.eu); await recarregar() },
+  convite: async d => { await api.entrarFamilia(d.codigo, d.eu); await recarregar() },
+  tarefa: async (d, e) => {
+    const privado = e.private ? e.private.checked : false
+    const t = { title: d.title.trim(), date: d.date, sphere: d.sphere, start_time: nulo(d.start_time), end_time: nulo(d.end_time), remind_min: d.remind_min === '' ? null : Number(d.remind_min),
+      assignee_id: privado ? E.eu.id : nulo(d.assignee_id), goal_id: nulo(d.goal_id), child_id: nulo(d.child_id), notes: d.notes, private: privado, show_busy: privado && !!d.start_time && !!e.show_busy?.checked }
+    if (t.end_time && t.end_time <= t.start_time) throw new Error('O horário de término precisa ser depois do início')
+    if (d.id) await api.salvar('tasks', { id: d.id, ...t })
+    else await api.inserirVarios('tasks', Array.from({ length: Number(d.repetir) }, (_, i) => ({ ...t, date: somar(t.date, i * 7) })))
+    janela.close(); await recarregar(); sincronizar()
+  },
+  meta: async (d, e) => {
+    const m = { title: d.title.trim(), area: d.area, sphere: d.sphere, horizon: d.horizon, year: Number(d.year), child_id: d.area === 'filhos' ? nulo(d.child_id) : null, parent_id: d.horizon === 'ano' ? nulo(d.parent_id) : null,
+      current_value: Number(d.current_value || 0), target_value: Number(d.target_value) || null, unit: d.unit.trim(), notes: d.notes, done: e.done.checked, private: d.area === 'pessoal' && !!e.private?.checked }
+    await api.salvar('goals', d.id ? { id: d.id, ...m } : m); janela.close(); await recarregar()
+  },
+  filho: async d => { const f = { name: d.name.trim(), birth_date: nulo(d.birth_date), notes: d.notes }; await api.salvar('children', d.id ? { id: d.id, ...f } : f); janela.close(); await recarregar() },
+  nome: async d => { await api.salvarNome(d.name.trim(), E.eu.id); janela.close(); await recarregar() },
+}
+document.addEventListener('submit', async ev => {
+  ev.preventDefault()
+  const f = ev.target, b = $('button.principal, button:not([type=button])', f), d = Object.fromEntries(new FormData(f))
+  if (b.disabled) return
+  b.disabled = true
+  try { await envios[f.dataset.f](d, f.elements) } catch (e) { erro(e) } finally { b.disabled = false }
+})
+janela.addEventListener('click', e => { if (e.target === janela) janela.close() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && E.familia && !janela.open && !trocandoSenha) recarregar().catch(erro) })
+
+// ---------- início ----------
+let trocandoSenha = false
+async function entrou(u) {
+  if (E.eu?.id === u.id) return // o Supabase repete o aviso de login ao voltar para o app
+  E.eu = u
+  const q = new URLSearchParams(location.search)
+  if (q.has('state') && (q.has('code') || q.has('error'))) {
+    history.replaceState(null, '', location.pathname)
+    if (q.has('code')) try { await api.agenda({ acao: 'concluir', code: q.get('code'), state: q.get('state') }); E.aba = 'ajustes'; avisar('Google Agenda conectada'); sincronizar() } catch (e) { erro(e) }
+    else avisar('A conexão com o Google foi cancelada', true)
+  }
+  try { await recarregar() } catch (e) { E.eu = null; throw e }
+}
+api.aoMudar((ev, u) => {
+  if (ev === 'PASSWORD_RECOVERY') { trocandoSenha = true; E.eu = u; return telaEntrar('nova') }
+  if (ev === 'SIGNED_OUT') return location.reload()
+  if ((ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') && u && !trocandoSenha) entrou(u).catch(erro)
+})
+if ('serviceWorker' in navigator && !api.demo) navigator.serviceWorker.register('sw.js').catch(console.warn)
+api.sessao().then(u => trocandoSenha ? null : u ? (api.demo ? entrou(u) : null) : telaEntrar()).catch(e => { telaEntrar(); erro(e) })

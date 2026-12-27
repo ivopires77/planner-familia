@@ -1,0 +1,13 @@
+{
+  "name": "planner-familia",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test testes/*.test.mjs",
+    "dev": "node testes/servidor.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@supabase/supabase-js": "^2.121.0"
+  }
+}
