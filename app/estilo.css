@@ -41,3 +41,8 @@ input:not([type=checkbox]),select,textarea{display:block;width:100%;min-width:0;
 .entrada{max-width:400px;padding-top:12vh}.entrada>button{width:100%;margin-top:8px}.entrada form{margin:18px 0}.entrada form button{width:100%;margin-top:16px}.carregando{padding:40vh 0;text-align:center}
 #aviso{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));margin:auto;max-width:440px;background:var(--tinta);color:var(--fundo);padding:12px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s}#aviso.on{opacity:1}#aviso.erro{background:var(--erro);color:var(--papel)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.escolha{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 14px;padding:3px 16px}.escolha button{white-space:nowrap;flex:none}.escolha [aria-pressed=true]{background:var(--forte);color:var(--sobre);border-color:transparent;font-weight:650}.escolha [aria-pressed=true] small{color:inherit}
+.titulo{display:flex;justify-content:space-between;align-items:center}.rapido{display:grid;grid-template-columns:1fr 5.5rem 48px;gap:8px;align-items:end}.rapido input:not([type=checkbox]){margin:0}.rapido button{font-size:1.3rem;padding:0}
+.compra{border-top:1px solid var(--linha)}.compra .corpo{width:100%}.comprados{margin:12px 0}.foto{display:block;width:100%;border-radius:12px;background:#fff}
+.botao{display:grid;place-items:center;min-height:46px;margin-top:14px;border-radius:12px;background:var(--forte);color:var(--sobre);font-weight:650;text-decoration:none}
+@media(max-width:360px){nav button{font-size:.68rem;padding:6px 2px}}

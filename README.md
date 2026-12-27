@@ -4,6 +4,7 @@ Metas e planner semanal para um casal, feito para o iPhone. Cada um tem seu logi
 
 - `app/`: as telas (sem etapa de compilação)
 - `supabase/migrations/`: tabelas e regras de privacidade
+- Listas de compras e manutenções só finalizam com a nota fiscal, guardada em um espaço privado (`notas`)
 - `supabase/functions/agenda/`: ligação com o Google Agenda
 - `testes/`: `npm install` e depois `npm test`
 
@@ -11,7 +12,7 @@ Para ver a demonstração: `npm run dev` e abra http://localhost:4173. Sem `app/
 
 ## Colocar no ar
 
-1. Criar um projeto no Supabase e aplicar a migração.
+1. Criar um projeto no Supabase e aplicar as migrações, na ordem.
 2. Preencher `app/config.js` com o endereço e a chave **pública** do projeto.
 3. Publicar a pasta `app/` em um endereço https.
 4. No Supabase, em Authentication, colocar esse endereço em Site URL e Redirect URLs.

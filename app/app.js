@@ -9,7 +9,7 @@ const AREAS = { pessoal: 'Pessoal', casal: 'Casal', familia: 'Família', filhos:
 const app = $('#app'), janela = $('#janela')
 
 const E = { eu: null, aba: 'semana', semana: segunda(hoje()), esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
-  familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], ocupado: [], google: { conectado: false, eventos: [] } }
+  familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
 
 const pessoa = id => id ? E.pessoas.find(p => p.user_id === id)?.name ?? 'Alguém' : 'Os dois'
 const cor = id => id ? `p${E.pessoas.findIndex(p => p.user_id === id) + 1}` : 'p0'
@@ -24,7 +24,8 @@ function avisar(m, erro) {
 const TRADUZ = [[/Invalid login credentials/i, 'E-mail ou senha incorretos'], [/Email not confirmed/i, 'Confirme seu e-mail pelo link que enviamos'],
   [/already registered/i, 'Este e-mail já tem conta. Use Entrar.'], [/Password should/i, 'Escolha uma senha mais forte, com pelo menos 8 caracteres'],
   [/rate limit|only request this after/i, 'Muitas tentativas. Espere um pouco e tente de novo.'], [/Failed to fetch|Load failed|NetworkError/i, 'Sem conexão com a internet'],
-  [/signups not allowed/i, 'Novos cadastros estão fechados']]
+  [/signups not allowed/i, 'Novos cadastros estão fechados'], [/foreign key/i, 'Esta lista tem notas guardadas. Apague as compras dela primeiro.'],
+  [/exceeded the maximum allowed size/i, 'O arquivo da nota passa de 10 MB'], [/mime type/i, 'Envie a nota como foto ou PDF']]
 const erro = e => { console.error(e); avisar(TRADUZ.find(([r]) => r.test(e.message))?.[1] ?? e.message, true) }
 
 // ---------- carregar ----------
@@ -56,7 +57,7 @@ function sincronizar() {
 
 // ---------- telas ----------
 function desenhar() {
-  const abas = { semana: ['Semana', telaSemana], metas: ['Metas', telaMetas], filhos: ['Filhos', telaFilhos], ajustes: ['Ajustes', telaAjustes] }
+  const abas = { semana: ['Semana', telaSemana], metas: ['Metas', telaMetas], listas: ['Listas', telaListas], filhos: ['Filhos', telaFilhos], ajustes: ['Ajustes', telaAjustes] }
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(pessoa(E.eu.id))}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
     <main>${abas[E.aba][1]()}</main>
     <nav>${Object.entries(abas).map(([k, [n]]) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`).join('')}</nav>`
@@ -64,6 +65,7 @@ function desenhar() {
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   semana: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   metas: '<path d="M5 21V4M5 5h13l-3 4 3 4H5"/>', filhos: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
+  listas: '<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/>',
   ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
 const filtro = (nome, ops) => `<div class="seg" role="group">${Object.entries(ops).map(([k, v]) => `<button data-a="filtro" data-c="${nome}" data-v="${k}" aria-pressed="${E[nome] === k}">${v}</button>`).join('')}</div>`
@@ -113,6 +115,59 @@ function telaMetas() {
     <div class="filtros">${filtro('horizonte', { ano: 'Do ano', longo: 'Longo prazo' })}${filtro('area', { todas: 'Todas', ...AREAS })}${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div>
     ${l.length ? `<ul class="metas">${l.map(cartaoMeta).join('')}</ul>` : '<p class="vazio grande">Nenhuma meta aqui ainda.</p>'}
     <button class="principal largo" data-a="nova-meta">Criar meta</button>`
+}
+const reais = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const listaAtual = () => E.listas.find(l => l.id === E.lista) ?? E.listas[0]
+function telaListas() {
+  const l = listaAtual(), falta = x => E.itens.filter(i => i.list_id === x.id && !i.purchase_id)
+  const topo = `<header><div><h1>Listas</h1><p>Compras e manutenções da casa</p></div><button data-a="nova-lista">+ Nova lista</button></header>`
+  if (!l) return `${topo}<p class="vazio grande">Nenhuma lista ainda.</p>`
+  const itens = falta(l), marcados = itens.filter(i => i.in_cart).length
+  const compras = E.compras.filter(c => c.list_id === l.id).sort((a, b) => b.date.localeCompare(a.date))
+  return `${topo}<div class="escolha">${E.listas.map(x => `<button data-a="lista" data-id="${x.id}" aria-pressed="${x.id === l.id}">${esc(x.name)}${x.private ? icone('cadeado') : ''} <small>${falta(x).length}</small></button>`).join('')}</div>
+    <section class="cartao"><div class="titulo"><h2>${esc(l.name)}</h2><button data-a="editar-lista" data-id="${l.id}">Editar</button></div>
+      <form class="rapido" data-f="item"><input name="title" maxlength="120" placeholder="Adicionar item" aria-label="Item" autocomplete="off" required><input name="quantity" maxlength="40" placeholder="Qtd." aria-label="Quantidade ou detalhe" autocomplete="off"><button class="principal" aria-label="Adicionar">+</button></form>
+      ${itens.length ? `<ul>${itens.map(i => `<li class="item ${i.in_cart ? 'feita' : ''}"><input type="checkbox" data-a="no-carrinho" data-id="${i.id}" ${i.in_cart ? 'checked' : ''} aria-label="Marcar ${esc(i.title)}"><button class="corpo" data-a="item" data-id="${i.id}"><b>${esc(i.title)}</b><small>${esc(i.quantity)}</small></button></li>`).join('')}</ul>` : '<p class="vazio">Nada pendente nesta lista.</p>'}
+      <button class="principal largo" data-a="finalizar" ${marcados ? '' : 'disabled'}>Finalizar com nota fiscal${marcados ? ` (${marcados})` : ''}</button>
+      <p class="nota">${marcados ? 'Tenha a nota em mãos: sem ela não dá para finalizar.' : 'Marque o que já comprou ou resolveu para finalizar.'}</p></section>
+    ${compras.length ? `<section class="cartao"><h2>Notas guardadas</h2><ul>${compras.map(c => `<li class="compra"><button class="corpo" data-a="compra" data-id="${c.id}"><b>${esc(c.store)} · ${reais(c.total)}</b><small>${fmt(c.date, { day: 'numeric', month: 'short', year: 'numeric' })} · ${esc(pessoa(c.owner_id))} · ${esc(E.itens.filter(i => i.purchase_id === c.id).map(i => i.title).join(', '))}</small></button></li>`).join('')}</ul></section>` : ''}`
+}
+async function recarregarListas() { Object.assign(E, await api.listas()); desenhar() }
+function formLista(l) {
+  abrir(l.id ? 'Editar lista' : 'Nova lista', 'lista', `<input type="hidden" name="id" value="${esc(l.id)}">${campo('Nome', `<input name="name" maxlength="40" value="${esc(l.name)}" placeholder="Farmácia, material escolar…" required>`)}
+    ${!l.id || l.private ? `<label class="chave"><input type="checkbox" name="private" ${l.private ? 'checked' : ''}><span>Privada<small>Só você vê a lista e as notas dela</small></span></label>` : ''}`, { apagar: l.id && ['lists', l.id] })
+}
+function formItem(i) {
+  abrir('Item', 'item-editar', `<input type="hidden" name="id" value="${i.id}">${campo('Item', `<input name="title" maxlength="120" value="${esc(i.title)}" required>`)}${campo('Quantidade ou detalhe', `<input name="quantity" maxlength="40" value="${esc(i.quantity)}">`)}`, { apagar: ['list_items', i.id] })
+}
+function formFinalizar() {
+  const l = listaAtual(), itens = E.itens.filter(i => i.list_id === l.id && i.in_cart && !i.purchase_id)
+  abrir('Finalizar compra', 'finalizar', `<input type="hidden" name="lista" value="${l.id}"><input type="hidden" name="itens" value="${itens.map(i => i.id).join()}">
+    <p>${esc(itens.map(i => i.title).join(', '))}</p>
+    ${campo('Nota fiscal (foto ou PDF, obrigatória)', '<input name="nota" type="file" accept="image/*,application/pdf" required>')}
+    ${campo('Loja ou prestador', '<input name="loja" maxlength="80" required>')}
+    <div class="duplo">${campo('Data', `<input name="data" type="date" max="${hoje()}" value="${hoje()}" required>`)}${campo('Valor total (R$)', '<input name="total" type="number" min="0" step="0.01" inputmode="decimal" required>')}</div>`)
+}
+// Reduz a foto antes de enviar; isso também remove a localização gravada pela câmera.
+async function prepararNota(f) {
+  if (!f?.size) throw new Error('A nota fiscal é obrigatória')
+  if (f.type === 'application/pdf') { if (f.size > 10485760) throw new Error('O arquivo da nota passa de 10 MB'); return f }
+  let img
+  try { img = await createImageBitmap(f) } catch { throw new Error('Não consegui abrir essa foto. Tire outra ou envie em PDF.') }
+  const k = Math.min(1, 2400 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k))
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height)
+  const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .85))
+  if (!b) throw new Error('Não consegui preparar essa foto. Tente enviar em PDF.')
+  return b
+}
+async function verCompra(c) {
+  const url = await api.verNota(c), itens = E.itens.filter(i => i.purchase_id === c.id)
+  janela.innerHTML = `<form><h2>${esc(c.store)}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><p>${reais(c.total)} · ${fmt(c.date, { dateStyle: 'long' })}</p>
+    <ul class="comprados">${itens.map(i => `<li>${esc(i.title)} <small>${esc(i.quantity)}</small></li>`).join('')}</ul>
+    ${c.receipt_path.endsWith('.pdf') ? '' : `<img class="foto" src="${esc(url)}" alt="Nota fiscal de ${esc(c.store)}">`}
+    <a class="botao" href="${esc(url)}" target="_blank" rel="noopener">Abrir nota</a><button type="button" class="perigo largo" data-a="apagar-compra" data-id="${c.id}">Apagar compra e nota</button></form>`
+  if (!janela.open) janela.showModal()
 }
 function telaFilhos() {
   return `<header><div><h1>Filhos</h1><p>Metas e compromissos de cada um</p></div></header>
@@ -229,9 +284,17 @@ const acoes = {
   'nova-meta': b => formMeta({ title: '', area: b.dataset.filho ? 'filhos' : E.area === 'todas' ? 'pessoal' : E.area, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', horizon: E.horizonte, year: E.horizonte === 'longo' ? E.ano + 5 : E.ano, notes: '', unit: '' }),
   passo: b => { const m = E.metas.find(x => x.id === b.dataset.id); novaTarefa({ goal_id: m.id, child_id: m.child_id, sphere: m.sphere, private: m.private, assignee_id: m.area === 'pessoal' ? E.eu.id : null }) },
   filho: b => formFilho(E.filhos.find(f => f.id === b.dataset.id) ?? { name: '', notes: '' }),
+  lista: b => { E.lista = b.dataset.id; desenhar() },
+  'nova-lista': () => formLista({ name: '' }), 'editar-lista': b => formLista(E.listas.find(l => l.id === b.dataset.id)),
+  item: b => formItem(E.itens.find(i => i.id === b.dataset.id)), finalizar: formFinalizar,
+  compra: b => verCompra(E.compras.find(c => c.id === b.dataset.id)),
+  'apagar-compra': async b => {
+    if (!confirm('Apagar a compra e a nota fiscal? A nota não pode ser recuperada. Os itens voltam para a lista.')) return
+    await api.apagarCompra(E.compras.find(c => c.id === b.dataset.id)); janela.close(); await recarregarListas()
+  },
   fechar: () => janela.close(),
   apagar: async b => {
-    if (!confirm(b.dataset.t === 'tasks' ? 'Apagar esta tarefa? Não dá para desfazer.' : 'Apagar? As tarefas ligadas continuam no planner. Não dá para desfazer.')) return
+    if (!confirm({ tasks: 'Apagar esta tarefa? Não dá para desfazer.', lists: 'Apagar a lista e todos os itens dela? Não dá para desfazer.', list_items: 'Apagar este item?' }[b.dataset.t] ?? 'Apagar? As tarefas ligadas continuam no planner. Não dá para desfazer.')) return
     await api.apagar(b.dataset.t, b.dataset.id); janela.close(); await recarregar(); if (b.dataset.t === 'tasks') sincronizar()
   },
   nome: () => abrir('Meu nome', 'nome', campo('Nome', `<input name="name" maxlength="40" value="${esc(pessoa(E.eu.id))}" required>`)),
@@ -249,6 +312,11 @@ document.addEventListener('click', async ev => {
 })
 document.addEventListener('change', async ev => {
   if (janela.contains(ev.target)) return ajustarForm()
+  if (ev.target.dataset.a === 'no-carrinho') {
+    const i = E.itens.find(x => x.id === ev.target.dataset.id), in_cart = ev.target.checked
+    try { await api.salvar('list_items', { id: i.id, in_cart }); i.in_cart = in_cart } catch (e) { erro(e) }
+    return desenhar()
+  }
   if (ev.target.dataset.a !== 'feita') return
   const t = E.tarefas.find(x => x.id === ev.target.dataset.id), done = ev.target.checked
   try { await api.salvar('tasks', { id: t.id, done }); t.done = done; sincronizar() } catch (e) { erro(e) }
@@ -277,6 +345,20 @@ const envios = {
     await api.salvar('goals', d.id ? { id: d.id, ...m } : m); janela.close(); await recarregar()
   },
   filho: async d => { const f = { name: d.name.trim(), birth_date: nulo(d.birth_date), notes: d.notes }; await api.salvar('children', d.id ? { id: d.id, ...f } : f); janela.close(); await recarregar() },
+  item: async d => {
+    await api.salvar('list_items', { list_id: listaAtual().id, title: d.title.trim(), quantity: d.quantity.trim() })
+    await recarregarListas(); $('.rapido input')?.focus()
+  },
+  'item-editar': async d => { await api.salvar('list_items', { id: d.id, title: d.title.trim(), quantity: d.quantity.trim() }); janela.close(); await recarregarListas() },
+  lista: async (d, e) => {
+    const l = { name: d.name.trim(), private: !!e.private?.checked }
+    E.lista = (await api.salvar('lists', d.id ? { id: d.id, ...l } : l)).id; janela.close(); await recarregarListas()
+  },
+  finalizar: async d => {
+    const nota = await prepararNota(d.nota)
+    await api.finalizar({ lista: d.lista, itens: d.itens.split(','), loja: d.loja.trim(), data: d.data, total: Number(d.total), nota }, E.familia.id, E.eu.id)
+    janela.close(); avisar('Compra finalizada e nota guardada'); await recarregarListas()
+  },
   nome: async d => { await api.salvarNome(d.name.trim(), E.eu.id); janela.close(); await recarregar() },
 }
 document.addEventListener('submit', async ev => {
@@ -287,7 +369,7 @@ document.addEventListener('submit', async ev => {
   try { await envios[f.dataset.f](d, f.elements) } catch (e) { erro(e) } finally { b.disabled = false }
 })
 janela.addEventListener('click', e => { if (e.target === janela) janela.close() })
-document.addEventListener('visibilitychange', () => { if (!document.hidden && E.familia && !janela.open && !trocandoSenha) recarregar().catch(erro) })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && E.familia && !janela.open && !trocandoSenha && !$('.rapido input')?.value) recarregar().catch(erro) })
 
 // ---------- início ----------
 let trocandoSenha = false

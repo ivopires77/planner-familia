@@ -1,23 +1,11 @@
-import { test, before } from 'node:test'
+import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { PGlite } from '@electric-sql/pglite'
+import { A, B, C, criarBanco } from './banco.mjs'
+let como
 
-const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', C = '00000000-0000-0000-0000-00000000000c'
-const db = new PGlite()
-const como = (uid, sql, p = []) => db.transaction(async tx => {
-  await tx.query(`select set_config('teste.uid', $1, true)`, [uid ?? ''])
-  await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`)
-  return (await tx.query(sql, p)).rows
-})
-
+after(() => como.fechar())
 before(async () => {
-  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth; create table auth.users(id uuid primary key);
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('teste.uid', true),'')::uuid $$;
-    grant usage on schema auth to authenticated, anon;
-    insert into auth.users values ('${A}'),('${B}'),('${C}');`)
-  await db.exec(readFileSync(new URL('../supabase/migrations/20261227000000_inicio.sql', import.meta.url), 'utf8'))
+  como = await criarBanco()
   await como(A, `select create_household('Família','A')`)
   const [{ invite_code }] = await como(A, 'select invite_code from households')
   await como(B, `select join_household($1,'B')`, [invite_code])

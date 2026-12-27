@@ -23,8 +23,28 @@ function real() {
       if (p.length < 1000) return r
     }
   }
+  const listas = async () => {
+    const [l, itens, compras] = await Promise.all([todas('lists', 'created_at'), todas('list_items', 'created_at'), todas('purchases', 'date')])
+    return { listas: l, itens, compras }
+  }
+  const notas = sb.storage.from('notas')
   return {
-    demo: false,
+    demo: false, listas,
+    finalizar: async ({ lista, itens, loja, data, total, nota }, familia, eu) => {
+      const caminho = `${familia}/${eu}/${crypto.randomUUID()}.${nota.type === 'application/pdf' ? 'pdf' : 'jpg'}`
+      ok(await notas.upload(caminho, nota, { contentType: nota.type }))
+      const { error } = await sb.rpc('finish_purchase', { list: lista, item_ids: itens, store_name: loja, bought_on: data, amount: total, receipt: caminho })
+      if (error) {
+        // Sem conexão não dá para saber se a compra foi gravada: nesse caso a nota fica guardada.
+        if (error.code) await notas.remove([caminho])
+        throw error
+      }
+    },
+    verNota: async c => ok(await notas.createSignedUrl(c.receipt_path, 300)).signedUrl,
+    apagarCompra: async c => {
+      ok(await notas.remove([c.receipt_path]))
+      ok(await sb.from('purchases').delete().eq('id', c.id))
+    },
     sessao: async () => ok(await sb.auth.getSession()).session?.user ?? null,
     aoMudar: f => sb.auth.onAuthStateChange((ev, s) => setTimeout(() => f(ev, s?.user ?? null))),
     entrar: async (email, password) => ok(await sb.auth.signInWithPassword({ email, password })),
@@ -35,11 +55,11 @@ function real() {
     criarFamilia: async (n, eu) => ok(await sb.rpc('create_household', { family_name: n, my_name: eu })),
     entrarFamilia: async (c, eu) => ok(await sb.rpc('join_household', { code: c, my_name: eu })),
     carregar: async () => {
-      const [h, pessoas, filhos, metas, tarefas] = await Promise.all([
+      const [h, pessoas, filhos, metas, tarefas, l] = await Promise.all([
         sb.from('households').select('*').then(ok), sb.from('profiles').select('*').order('created_at').then(ok),
-        sb.from('children').select('*').order('birth_date').then(ok), todas('goals', 'created_at'), todas('tasks', 'date'),
+        sb.from('children').select('*').order('birth_date').then(ok), todas('goals', 'created_at'), todas('tasks', 'date'), listas(),
       ])
-      return { familia: h[0] ?? null, pessoas, filhos, metas, tarefas }
+      return { familia: h[0] ?? null, pessoas, filhos, metas, tarefas, ...l }
     },
     ocupado: async (de, ate) => ok(await sb.rpc('busy_slots', { from_date: de, to_date: ate })),
     salvar: async (t, item) => {
@@ -86,22 +106,42 @@ function demonstracao() {
       T('t7', 'Compras da semana', 5, { owner_id: 'p2', assignee_id: 'p1' }),
     ],
   }
+  Object.assign(b, {
+    lists: ['Mercado', 'Roupas', 'Utensílios', 'Manutenções'].map((name, i) => ({ id: `l${i}`, name, owner_id: 'p1', private: false })).concat({ id: 'l9', name: 'Presente', owner_id: 'p1', private: true }),
+    list_items: [['l0', 'Leite', '6 caixas'], ['l0', 'Banana', '1 kg'], ['l0', 'Fralda', '1 pacote'], ['l1', 'Pijama infantil', 'Tamanho 4'], ['l3', 'Revisão do carro', ''], ['l9', 'Vinho para a surpresa', '']].map(([list_id, title, quantity], i) => ({ id: `i${i}`, list_id, title, quantity, in_cart: i === 1, purchase_id: null })),
+    purchases: [],
+  })
+  const listas = async () => {
+    const l = b.lists.filter(x => visivel(x)), ids = l.map(x => x.id)
+    return structuredClone({ listas: l, itens: b.list_items.filter(x => ids.includes(x.list_id)), compras: b.purchases.filter(x => ids.includes(x.list_id)) })
+  }
   const visivel = x => !x.private || x.owner_id === eu
   return {
     demo: true, sessao: async () => ({ id: eu }), aoMudar() {},
     trocar: () => { eu = eu === 'p1' ? 'p2' : 'p1' },
-    carregar: async () => structuredClone({ familia: b.familia, pessoas: b.pessoas, filhos: b.children, metas: b.goals.filter(visivel), tarefas: b.tasks.filter(visivel) }),
+    listas,
+    finalizar: async ({ lista, itens, loja, data, total, nota }) => {
+      const id = `n${n++}`
+      b.purchases.push({ id, list_id: lista, owner_id: eu, store: loja, date: data, total, receipt_path: nota.type === 'application/pdf' ? 'x.pdf' : 'x.jpg', url: URL.createObjectURL(nota) })
+      for (const i of b.list_items) if (itens.includes(i.id)) i.purchase_id = id
+    },
+    verNota: async c => c.url,
+    apagarCompra: async c => { b.purchases = b.purchases.filter(x => x.id !== c.id); for (const i of b.list_items) if (i.purchase_id === c.id) i.purchase_id = null },
+    carregar: async () => structuredClone({ ...await listas(), familia: b.familia, pessoas: b.pessoas, filhos: b.children, metas: b.goals.filter(visivel), tarefas: b.tasks.filter(visivel) }),
     ocupado: async (de, ate) => b.tasks.filter(t => t.private && t.show_busy && t.start_time && t.owner_id !== eu && t.date >= de && t.date <= ate)
       .map(({ owner_id, date, start_time, end_time }) => ({ user_id: owner_id, date, start_time, end_time })),
     salvar: async (t, item) => {
       const x = b[t].find(y => y.id === item.id)
       if (x) return Object.assign(x, item)
-      const novo = { owner_id: eu, done: false, current_value: 0, ...item, id: `n${n++}` }
+      const novo = { owner_id: eu, done: false, current_value: 0, in_cart: false, purchase_id: null, ...item, id: `n${n++}` }
       b[t].push(novo); return novo
     },
     salvarNome: async name => { b.pessoas.find(p => p.user_id === eu).name = name },
     inserirVarios: async (t, itens) => { for (const i of itens) b[t].push({ owner_id: eu, done: false, ...i, id: `n${n++}` }) },
-    apagar: async (t, id) => { b[t] = b[t].filter(x => x.id !== id) },
+    apagar: async (t, id) => {
+      if (t === 'lists' && b.purchases.some(p => p.list_id === id)) throw new Error('violates foreign key')
+      b[t] = b[t].filter(x => x.id !== id)
+    },
     agenda: async ({ acao }) => {
       if (acao === 'conectar') throw new Error('A agenda só conecta depois que o planner for publicado')
       return { conectado: false, eventos: [] }
