@@ -1,5 +1,5 @@
 import { api } from './dados.js'
-import { iso, data, somar, segunda, hoje, idade, progresso } from './datas.js'
+import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -8,8 +8,10 @@ const num = v => Number(v).toLocaleString('pt-BR')
 const AREAS = { pessoal: 'Pessoal', casal: 'Casal', familia: 'Família', filhos: 'Filhos' }
 const app = $('#app'), janela = $('#janela')
 
-const E = { eu: null, aba: 'semana', semana: segunda(hoje()), esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
+const E = { eu: null, aba: 'semana', dia: hoje(), visao: 'semana', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
   familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
+
+try { const v = localStorage.getItem('visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa na semana */ }
 
 const pessoa = id => id ? E.pessoas.find(p => p.user_id === id)?.name ?? 'Alguém' : 'Os dois'
 const cor = id => id ? `p${E.pessoas.findIndex(p => p.user_id === id) + 1}` : 'p0'
@@ -32,16 +34,15 @@ const erro = e => { console.error(e); avisar(TRADUZ.find(([r]) => r.test(e.messa
 async function recarregar() {
   Object.assign(E, await api.carregar())
   if (!E.familia) return telaFamilia()
-  await carregarSemana()
+  await carregarPeriodo()
 }
 let pedido = 0
-async function carregarSemana() {
-  const n = ++pedido, s = E.semana
-  const o = await api.ocupado(s, somar(s, 6))
+async function carregarPeriodo() {
+  const n = ++pedido, { dias } = periodo(E.visao, E.dia), s = dias[0], fim = data(somar(dias.at(-1), 1))
+  const o = await api.ocupado(s, dias.at(-1))
   if (n !== pedido) return
   E.ocupado = o; E.google.eventos = []
   desenhar()
-  const fim = data(somar(s, 7))
   try {
     const g = await api.agenda({ acao: 'eventos', de: data(s).toISOString(), ate: fim.toISOString() })
     if (n !== pedido) return
@@ -57,7 +58,7 @@ function sincronizar() {
 
 // ---------- telas ----------
 function desenhar() {
-  const abas = { semana: ['Semana', telaSemana], metas: ['Metas', telaMetas], listas: ['Listas', telaListas], filhos: ['Filhos', telaFilhos], ajustes: ['Ajustes', telaAjustes] }
+  const abas = { semana: ['Agenda', telaAgenda], metas: ['Metas', telaMetas], listas: ['Listas', telaListas], filhos: ['Filhos', telaFilhos], ajustes: ['Ajustes', telaAjustes] }
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(pessoa(E.eu.id))}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
     <main>${abas[E.aba][1]()}</main>
     <nav>${Object.entries(abas).map(([k, [n]]) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`).join('')}</nav>`
@@ -71,23 +72,29 @@ const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
 const filtro = (nome, ops) => `<div class="seg" role="group">${Object.entries(ops).map(([k, v]) => `<button data-a="filtro" data-c="${nome}" data-v="${k}" aria-pressed="${E[nome] === k}">${v}</button>`).join('')}</div>`
 
-function telaSemana() {
-  const fim = somar(E.semana, 6), dias = Array.from({ length: 7 }, (_, i) => somar(E.semana, i))
+function itensDoDia(d) {
   const passa = t => (E.esfera === 'tudo' || t.sphere === E.esfera) && (E.quem === 'todos' || !t.assignee_id || t.assignee_id === E.eu.id)
-  const lista = E.tarefas.filter(t => t.date >= E.semana && t.date <= fim && passa(t))
-  const feitas = lista.filter(t => t.done).length
-  return `<header><div><h1>${E.semana === segunda(hoje()) ? 'Esta semana' : 'Semana'}</h1>
-      <p>${fmt(E.semana, { day: 'numeric', month: 'short' })} a ${fmt(fim, { day: 'numeric', month: 'short' })}${lista.length ? ` · ${feitas} de ${lista.length} feitas` : ''}</p></div>
-      <div class="setas"><button data-a="semana" data-v="-7" aria-label="Semana anterior">‹</button><button data-a="semana" data-v="0">Hoje</button><button data-a="semana" data-v="7" aria-label="Próxima semana">›</button></div></header>
-    <div class="filtros">${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div>
-    <div class="dias">${dias.map(d => {
-      const itens = [...lista.filter(t => t.date === d).map(t => ({ h: t.start_time ?? '', x: linhaTarefa(t) })),
-        ...(E.quem === 'todos' && E.esfera === 'tudo' ? E.ocupado.filter(o => o.date === d).map(o => ({ h: o.start_time, x: `<li class="item ocupado ${cor(o.user_id)}"><i></i><div><b>Ocupado</b><small>${hora(o)} · ${esc(pessoa(o.user_id))}</small></div></li>` })) : []),
-        ...(E.esfera === 'tudo' ? E.google.eventos.filter(g => noDia(g, d)).map(g => ({ h: g.dia_todo ? '' : horaLocal(g.inicio), x: `<li class="item google"><i></i><div><b>${esc(g.titulo)}</b><small>${g.dia_todo ? 'Dia todo' : horaLocal(g.inicio)} · Google Agenda, só você vê</small></div></li>` })) : [])]
-        .sort((a, b) => a.h.localeCompare(b.h))
-      return `<section class="dia ${d === hoje() ? 'hoje' : ''}"><h2><span>${fmt(d, { weekday: 'long' })}</span><em>${fmt(d, { day: 'numeric' })}</em><button data-a="nova-tarefa" data-v="${d}" aria-label="Adicionar em ${fmt(d, { weekday: 'long' })}">+</button></h2>
-        ${itens.length ? `<ul>${itens.map(i => i.x).join('')}</ul>` : '<p class="vazio">Livre</p>'}</section>`
-    }).join('')}</div>`
+  return [...E.tarefas.filter(t => t.date === d && passa(t)).map(t => ({ h: t.start_time ?? '', x: linhaTarefa(t), n: t.title, c: cor(t.assignee_id), feita: t.done, tarefa: true })),
+    ...(E.quem === 'todos' && E.esfera === 'tudo' ? E.ocupado.filter(o => o.date === d).map(o => ({ h: o.start_time, n: 'Ocupado', c: cor(o.user_id), x: `<li class="item ocupado ${cor(o.user_id)}"><i></i><div><b>Ocupado</b><small>${hora(o)} · ${esc(pessoa(o.user_id))}</small></div></li>` })) : []),
+    ...(E.esfera === 'tudo' ? E.google.eventos.filter(g => noDia(g, d)).map(g => ({ h: g.dia_todo ? '' : horaLocal(g.inicio), n: g.titulo, c: 'google', x: `<li class="item google"><i></i><div><b>${esc(g.titulo)}</b><small>${g.dia_todo ? 'Dia todo' : horaLocal(g.inicio)} · Google Agenda, só você vê</small></div></li>` })) : [])]
+    .sort((x, y) => x.h.localeCompare(y.h))
+}
+function telaAgenda() {
+  const { de, ate, dias } = periodo(E.visao, E.dia), h = hoje(), porDia = dias.map(d => ({ d, itens: itensDoDia(d) }))
+  const tarefas = porDia.filter(x => x.d >= de && x.d <= ate).flatMap(x => x.itens).filter(x => x.tarefa), feitas = tarefas.filter(t => t.feita).length
+  const nomes = { dia: ['Dia anterior', 'Próximo dia'], semana: ['Semana anterior', 'Próxima semana'], mes: ['Mês anterior', 'Próximo mês'] }[E.visao]
+  const titulo = E.visao === 'mes' ? fmt(de, { month: 'long', year: 'numeric' }) : E.visao === 'dia' ? (de === h ? 'Hoje' : fmt(de, { weekday: 'long' })) : de === segunda(h) ? 'Esta semana' : 'Semana'
+  const sub = [E.visao === 'dia' ? fmt(de, { day: 'numeric', month: 'long', year: 'numeric' }) : E.visao === 'semana' ? `${fmt(de, { day: 'numeric', month: 'short' })} a ${fmt(ate, { day: 'numeric', month: 'short' })}` : '', tarefas.length ? `${feitas} de ${tarefas.length} feitas` : ''].filter(Boolean).join(' · ')
+  const cartao = ({ d, itens }) => `<section class="dia ${d === h ? 'hoje' : ''}"><h2><span>${fmt(d, { weekday: 'long' })}</span><em>${fmt(d, { day: 'numeric' })}</em><button data-a="nova-tarefa" data-v="${d}" aria-label="Adicionar em ${fmt(d, { weekday: 'long' })}">+</button></h2>
+    ${itens.length ? `<ul>${itens.map(x => x.x).join('')}</ul>` : '<p class="vazio">Livre</p>'}</section>`
+  const celula = ({ d, itens }) => `<button data-a="abrir-dia" data-v="${d}" class="${d === h ? 'hoje' : ''} ${d < de || d > ate ? 'fora' : ''}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${itens.length ? `${itens.length} ${itens.length > 1 ? 'itens' : 'item'}` : 'livre'}"><b>${data(d).getDate()}</b>
+    ${itens.slice(0, 3).map(x => `<span class="${x.c} ${x.feita ? 'feita' : ''}">${esc(x.n)}</span>`).join('')}${itens.length > 3 ? `<small>+${itens.length - 3}</small>` : ''}</button>`
+  return `<header><div><h1 class="titulo-agenda">${titulo}</h1><p>${sub}</p></div>
+      <div class="setas"><button data-a="mover" data-v="-1" aria-label="${nomes[0]}">‹</button><button data-a="mover" data-v="0">Hoje</button><button data-a="mover" data-v="1" aria-label="${nomes[1]}">›</button></div></header>
+    <div class="filtros"><div class="seg" role="group" aria-label="Ver por">${Object.entries({ dia: 'Dia', semana: 'Semana', mes: 'Mês' }).map(([k, v]) => `<button data-a="visao" data-v="${k}" aria-pressed="${E.visao === k}">${v}</button>`).join('')}</div>
+      ${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div>
+    ${E.visao === 'mes' ? `<div class="mes"><div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div><div class="grade">${porDia.map(celula).join('')}</div></div><p class="nota centro">Toque em um dia para abrir e adicionar tarefas.</p>`
+      : `<div class="dias ${E.visao === 'dia' ? 'um' : ''}">${porDia.map(cartao).join('')}</div>`}`
 }
 const horaLocal = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const noDia = (g, d) => g.dia_todo ? g.inicio <= d && d < g.fim : iso(new Date(g.inicio)) === d
@@ -278,7 +285,9 @@ const novaTarefa = x => formTarefa({ title: '', date: hoje(), sphere: 'pessoal',
 const acoes = {
   aba: b => { E.aba = b.dataset.v; desenhar(); scrollTo(0, 0) },
   filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
-  semana: b => { E.semana = b.dataset.v === '0' ? segunda(hoje()) : somar(E.semana, Number(b.dataset.v)); return carregarSemana() },
+  mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(E.visao, E.dia, Number(b.dataset.v)); return carregarPeriodo() },
+  visao: b => { E.visao = b.dataset.v; try { localStorage.setItem('visao', E.visao) } catch { /* só não lembra da escolha */ } return carregarPeriodo() },
+  'abrir-dia': b => { E.visao = 'dia'; E.dia = b.dataset.v; scrollTo(0, 0); return carregarPeriodo() },
   ano: b => { E.ano += Number(b.dataset.v); desenhar() },
   'nova-tarefa': b => novaTarefa({ date: b.dataset.v, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', assignee_id: b.dataset.filho ? null : E.eu.id }),
   tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),

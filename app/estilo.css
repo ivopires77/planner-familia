@@ -47,3 +47,8 @@ input:not([type=checkbox]),select,textarea{display:block;width:100%;min-width:0;
 .botao{display:grid;place-items:center;min-height:46px;margin-top:14px;border-radius:12px;background:var(--forte);color:var(--sobre);font-weight:650;text-decoration:none}
 @media(max-width:360px){nav button{font-size:.68rem;padding:6px 2px}}
 .lixeira{flex:none;width:44px;padding:0;border:0;background:none;color:var(--erro);display:grid;place-items:center}.titulo h2{flex:1;min-width:0;overflow-wrap:anywhere}.titulo{gap:4px}
+.titulo-agenda::first-letter{text-transform:uppercase}.dias.um{grid-template-columns:minmax(0,640px)}.centro{text-align:center;margin-top:12px}
+.nomes,.grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.nomes{margin-bottom:4px;text-align:center;font-size:.78rem;color:var(--suave)}
+.grade button{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-height:104px;padding:6px;border:0;text-align:left;overflow:hidden}.grade b{font-weight:600}.grade .hoje{box-shadow:inset 0 0 0 2px var(--forte)}.grade .fora{opacity:.5}
+.grade span{--c:var(--p0);border-left:3px solid var(--c);padding-left:5px;font-size:.78rem;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grade .p1{--c:var(--p1)}.grade .p2{--c:var(--p2)}.grade .google{--c:var(--suave)}.grade .feita{text-decoration:line-through;color:var(--suave)}
+@media(max-width:640px){.grade button{min-height:62px;padding:6px 2px;flex-flow:row wrap;justify-content:center;align-content:flex-start;gap:3px}.grade b{width:100%;text-align:center}.grade span{width:8px;height:8px;border:0;padding:0;border-radius:50%;background:var(--c);font-size:0}.grade .feita{opacity:.45}.grade small{font-size:.65rem;line-height:8px}}

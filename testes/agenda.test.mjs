@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { evento, interessa, planejar, executar, idEvento } from '../supabase/functions/agenda/nucleo.js'
-import { idade, segunda, somar, progresso } from '../app/datas.js'
+import { idade, segunda, somar, progresso, periodo, mover } from '../app/datas.js'
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e', Z = 'America/Sao_Paulo'
 const T = x => ({ id: ID, title: 'x', date: '2027-01-31', owner_id: 'a', assignee_id: null, start_time: null, end_time: null, remind_min: null, private: false, done: false, notes: '', ...x })
 test('privado nunca vai para a agenda do outro', () => {
@@ -35,4 +35,12 @@ test('datas e progresso', () => {
   assert.equal(idade('2023-03-10', '2026-12-27'), '3 anos e 9 meses'); assert.equal(idade('2026-03-10', '2026-12-27'), '9 meses')
   assert.equal(progresso({ id: 1, target_value: 200, current_value: 50 }, []), 25)
   assert.equal(progresso({ id: 1 }, [{ goal_id: 1, done: true }, { goal_id: 1, done: false }]), 50)
+})
+test('visões de dia, semana e mês', () => {
+  assert.deepEqual(periodo('dia', '2026-12-27').dias, ['2026-12-27'])
+  const s = periodo('semana', '2026-12-27'); assert.deepEqual([s.de, s.ate, s.dias.length], ['2026-12-21', '2026-12-27', 7])
+  const m = periodo('mes', '2026-12-27'); assert.deepEqual([m.de, m.ate, m.dias[0], m.dias.at(-1), m.dias.length], ['2026-12-01', '2026-12-31', '2026-11-30', '2027-01-03', 35])
+  assert.equal(periodo('mes', '2027-02-10').dias.length, 28)
+  assert.equal(mover('mes', '2027-01-31', 1), '2027-02-28'); assert.equal(mover('mes', '2027-01-15', -1), '2026-12-15')
+  assert.equal(mover('dia', '2026-12-31', 1), '2027-01-01'); assert.equal(mover('semana', '2026-12-27', -1), '2026-12-20')
 })
