@@ -5,10 +5,12 @@ const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 const fmt = (s, o) => data(s).toLocaleDateString('pt-BR', o)
 const num = v => Number(v).toLocaleString('pt-BR')
+const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['Roxo', '#6b45b0'], rosa: ['Rosa', '#ad376c'], ambar: ['Âmbar', '#d9962b'] }
+const tema = window.tema
 const AREAS = { pessoal: 'Pessoal', casal: 'Casal', familia: 'Família', filhos: 'Filhos' }
 const app = $('#app'), janela = $('#janela')
 
-const E = { eu: null, aba: 'semana', dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
+const E = { eu: null, aba: 'semana', filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
   familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
 
 try { const v = localStorage.getItem('agenda-visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa no mês */ }
@@ -57,17 +59,21 @@ function sincronizar() {
 }
 
 // ---------- telas ----------
+const topo = (titulo, sub, filtros) => `<header><div><h1>${titulo}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="icones">${filtros == null ? '' : `<button data-a="filtros" aria-label="Filtros" aria-expanded="${E.filtros}">${icone('filtro')}${filtros ? `<span class="conta">${filtros}</span>` : ''}</button>`}
+  <button data-a="aba" data-v="ajustes" aria-label="Ajustes" ${E.aba === 'ajustes' ? 'aria-current="page"' : ''}>${icone('ajustes')}</button></div></header>`
 function desenhar() {
-  const abas = { semana: ['Agenda', telaAgenda], metas: ['Metas', telaMetas], listas: ['Listas', telaListas], filhos: ['Filhos', telaFilhos], ajustes: ['Ajustes', telaAjustes] }
+  const telas = { semana: telaAgenda, metas: telaMetas, listas: telaListas, filhos: telaFilhos, ajustes: telaAjustes }
+  const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(pessoa(E.eu.id))}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
-    <main>${abas[E.aba][1]()}</main>
-    <nav>${Object.entries(abas).map(([k, [n]]) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`).join('')}</nav>`
+    <main>${telas[E.aba]()}</main>
+    <nav>${aba('semana', 'Agenda')}${aba('metas', 'Metas')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button>${aba('listas', 'Listas')}${aba('filhos', 'Filhos')}</nav>`
 }
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   semana: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   metas: '<path d="M5 21V4M5 5h13l-3 4 3 4H5"/>', filhos: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
   listas: '<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/>',
-  ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  filtro: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', mais: '<path d="M12 5v14M5 12h14"/>',
+  ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.12l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0-1.17-2.8H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.12-2.9l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 2.8-1.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.9 1.12l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.17 2.8H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   lixeira: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
 const filtro = (nome, ops) => `<div class="seg" role="group">${Object.entries(ops).map(([k, v]) => `<button data-a="filtro" data-c="${nome}" data-v="${k}" aria-pressed="${E[nome] === k}">${v}</button>`).join('')}</div>`
@@ -80,22 +86,22 @@ function itensDoDia(d) {
     .sort((x, y) => x.h.localeCompare(y.h))
 }
 function telaAgenda() {
-  const { de, ate, dias } = periodo(E.visao, E.dia), h = hoje(), porDia = dias.map(d => ({ d, itens: itensDoDia(d) }))
-  const tarefas = porDia.filter(x => x.d >= de && x.d <= ate).flatMap(x => x.itens).filter(x => x.tarefa), feitas = tarefas.filter(t => t.feita).length
+  const { de, ate, dias } = periodo(E.visao, E.dia), h = hoje(), porDia = dias.map(d => ({ d, itens: itensDoDia(d) })), semana = E.visao === 'semana'
   const nomes = { dia: ['Dia anterior', 'Próximo dia'], semana: ['Semana anterior', 'Próxima semana'], mes: ['Mês anterior', 'Próximo mês'] }[E.visao]
-  const titulo = E.visao === 'mes' ? fmt(de, { month: 'long', year: 'numeric' }) : E.visao === 'dia' ? (de === h ? 'Hoje' : fmt(de, { weekday: 'long' })) : de === segunda(h) ? 'Esta semana' : 'Semana'
-  const sub = [E.visao === 'dia' ? fmt(de, { day: 'numeric', month: 'long', year: 'numeric' }) : E.visao === 'semana' ? `${fmt(de, { day: 'numeric', month: 'short' })} a ${fmt(ate, { day: 'numeric', month: 'short' })}` : '', tarefas.length ? `${feitas} de ${tarefas.length} feitas` : ''].filter(Boolean).join(' · ')
-  const cartao = ({ d, itens }) => `<section class="dia ${d === h ? 'hoje' : ''}"><h2><span>${fmt(d, { weekday: 'long' })}</span><em>${fmt(d, { day: 'numeric' })}</em><button data-a="nova-tarefa" data-v="${d}" aria-label="Adicionar em ${fmt(d, { weekday: 'long' })}">+</button></h2>
-    ${itens.length ? `<ul>${itens.map(x => x.x).join('')}</ul>` : '<p class="vazio">Livre</p>'}</section>`
-  const limite = E.visao === 'semana' ? 12 : 3
-  const celula = ({ d, itens }) => `<button data-a="abrir-dia" data-v="${d}" class="${d === h ? 'hoje' : ''} ${d < de || d > ate ? 'fora' : ''}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${itens.length ? `${itens.length} ${itens.length > 1 ? 'itens' : 'item'}` : 'livre'}"><b>${data(d).getDate()}</b>
-    ${itens.slice(0, limite).map(x => `<span class="${x.c} ${x.feita ? 'feita' : ''}">${E.visao === 'semana' && x.h ? `<i>${x.h.slice(0, 5)}</i> ` : ''}${esc(x.n)}</span>`).join('')}${itens.length > limite ? `<small>+${itens.length - limite}</small>` : ''}</button>`
-  return `<header><div><h1 class="titulo-agenda">${titulo}</h1><p>${sub}</p></div>
-      <div class="setas"><button data-a="mover" data-v="-1" aria-label="${nomes[0]}">‹</button><button data-a="mover" data-v="0">Hoje</button><button data-a="mover" data-v="1" aria-label="${nomes[1]}">›</button></div></header>
-    <div class="filtros"><div class="seg" role="group" aria-label="Ver por">${Object.entries({ dia: 'Dia', semana: 'Semana', mes: 'Mês' }).map(([k, v]) => `<button data-a="visao" data-v="${k}" aria-pressed="${E.visao === k}">${v}</button>`).join('')}</div>
-      ${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div>
-    ${E.visao !== 'dia' ? `<div class="mes ${E.visao === 'semana' ? 'sete' : ''}"><div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div><div class="grade">${porDia.map(celula).join('')}</div></div><p class="nota centro">Toque em um dia para abrir e adicionar tarefas.</p>`
-      : `<div class="dias um">${porDia.map(cartao).join('')}</div>`}`
+  const tarefas = porDia.filter(x => x.d >= de && x.d <= ate).flatMap(x => x.itens).filter(x => x.tarefa)
+  const titulo = semana ? `${fmt(de, { day: 'numeric', month: 'short' })} a ${fmt(ate, { day: 'numeric', month: 'short' })}` : fmt(E.dia, { month: 'long', year: 'numeric' })
+  const limite = semana ? 12 : 3
+  const celula = ({ d, itens }) => `<button data-a="escolher-dia" data-v="${d}" aria-pressed="${d === E.dia}" class="${d === h ? 'hoje' : ''} ${d < de || d > ate ? 'fora' : ''}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${itens.length ? `${itens.length} ${itens.length > 1 ? 'itens' : 'item'}` : 'livre'}"><b>${data(d).getDate()}</b>
+    ${itens.slice(0, limite).map(x => `<span class="${x.c} ${x.feita ? 'feita' : ''}">${semana && x.h ? `<i>${x.h.slice(0, 5)}</i> ` : ''}${esc(x.n)}</span>`).join('')}${itens.length > limite ? `<small>+${itens.length - limite}</small>` : ''}</button>`
+  const doDia = porDia.find(x => x.d === E.dia).itens
+  return `${topo(titulo, tarefas.length ? `${tarefas.filter(t => t.feita).length} de ${tarefas.length} feitas` : 'Nada marcado', (E.esfera !== 'tudo') + (E.quem !== 'todos'))}
+    <div class="barra-topo"><div class="seg" role="group" aria-label="Ver por">${Object.entries({ dia: 'Dia', semana: 'Semana', mes: 'Mês' }).map(([k, v]) => `<button data-a="visao" data-v="${k}" aria-pressed="${E.visao === k}">${v}</button>`).join('')}</div>
+      <div class="setas"><button data-a="mover" data-v="-1" aria-label="${nomes[0]}">‹</button><button data-a="mover" data-v="0">Hoje</button><button data-a="mover" data-v="1" aria-label="${nomes[1]}">›</button></div></div>
+    ${E.filtros ? `<div class="painel"><div><p>Tipo</p>${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div><div><p>De quem</p>${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div></div>` : ''}
+    <div class="agenda ${E.visao === 'dia' ? 'um' : ''}">${E.visao === 'dia' ? '' : `<div class="calendario ${semana ? 'sete' : ''}"><div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div><div class="grade">${porDia.map(celula).join('')}</div>
+      <div class="legenda">${E.pessoas.map(p => `<span class="${cor(p.user_id)}">${esc(p.name)}</span>`).join('')}<span class="p0">Os dois</span></div></div>`}
+      <section class="dia"><h2><span>${E.dia === h ? 'Hoje, ' : ''}${fmt(E.dia, { weekday: 'long', day: 'numeric', month: 'long' })}</span><button data-a="nova-tarefa" data-v="${E.dia}">+ Tarefa</button></h2>
+        ${doDia.length ? `<ul>${doDia.map(x => x.x).join('')}</ul>` : '<p class="vazio">Dia livre</p>'}</section></div>`
 }
 const horaLocal = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const noDia = (g, d) => g.dia_todo ? g.inicio <= d && d < g.fim : iso(new Date(g.inicio)) === d
@@ -119,9 +125,9 @@ function cartaoMeta(m) {
 }
 function telaMetas() {
   const l = E.metas.filter(m => m.horizon === E.horizonte && (E.horizonte === 'longo' || m.year === E.ano) && (E.area === 'todas' || m.area === E.area) && (E.esfera === 'tudo' || m.sphere === E.esfera))
-  return `<header><div><h1>Metas</h1><p>${E.horizonte === 'longo' ? 'O que queremos construir' : `O que queremos em ${E.ano}`}</p></div>
-      ${E.horizonte === 'ano' ? `<div class="setas"><button data-a="ano" data-v="-1" aria-label="Ano anterior">‹</button><strong>${E.ano}</strong><button data-a="ano" data-v="1" aria-label="Próximo ano">›</button></div>` : ''}</header>
-    <div class="filtros">${filtro('horizonte', { ano: 'Do ano', longo: 'Longo prazo' })}${filtro('area', { todas: 'Todas', ...AREAS })}${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div>
+  return `${topo('Metas', E.horizonte === 'longo' ? 'O que queremos construir' : `O que queremos em ${E.ano}`, (E.esfera !== 'tudo') + (E.area !== 'todas'))}
+    <div class="barra-topo">${filtro('horizonte', { ano: 'Do ano', longo: 'Longo prazo' })}${E.horizonte === 'ano' ? `<div class="setas"><button data-a="ano" data-v="-1" aria-label="Ano anterior">‹</button><strong>${E.ano}</strong><button data-a="ano" data-v="1" aria-label="Próximo ano">›</button></div>` : ''}</div>
+    ${E.filtros ? `<div class="painel"><div><p>De quem</p>${filtro('area', { todas: 'Todas', ...AREAS })}</div><div><p>Tipo</p>${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div></div>` : ''}
     ${l.length ? `<ul class="metas">${l.map(cartaoMeta).join('')}</ul>` : '<p class="vazio grande">Nenhuma meta aqui ainda.</p>'}
     <button class="principal largo" data-a="nova-meta">Criar meta</button>`
 }
@@ -130,11 +136,11 @@ const lixeira = (t, id, nome) => `<button class="lixeira" data-a="apagar" data-t
 const listaAtual = () => E.listas.find(l => l.id === E.lista) ?? E.listas[0]
 function telaListas() {
   const l = listaAtual(), falta = x => E.itens.filter(i => i.list_id === x.id && !i.purchase_id)
-  const topo = `<header><div><h1>Listas</h1><p>Compras e manutenções da casa</p></div><button data-a="nova-lista">+ Nova lista</button></header>`
-  if (!l) return `${topo}<p class="vazio grande">Nenhuma lista ainda.</p>`
+  const nova = '<button class="nova" data-a="nova-lista">+ Nova lista</button>', cabeca = topo('Listas', 'Compras e manutenções da casa')
+  if (!l) return `${cabeca}<p class="vazio grande">Nenhuma lista ainda.</p>${nova}`
   const itens = falta(l), marcados = itens.filter(i => i.in_cart).length
   const compras = E.compras.filter(c => c.list_id === l.id).sort((a, b) => b.date.localeCompare(a.date))
-  return `${topo}<div class="escolha">${E.listas.map(x => `<button data-a="lista" data-id="${x.id}" aria-pressed="${x.id === l.id}">${esc(x.name)}${x.private ? icone('cadeado') : ''} <small>${falta(x).length}</small></button>`).join('')}</div>
+  return `${cabeca}<div class="escolha">${E.listas.map(x => `<button data-a="lista" data-id="${x.id}" aria-pressed="${x.id === l.id}">${esc(x.name)}${x.private ? icone('cadeado') : ''} <small>${falta(x).length}</small></button>`).join('')}${nova}</div>
     <section class="cartao"><div class="titulo"><h2>${esc(l.name)}</h2><button data-a="editar-lista" data-id="${l.id}">Editar</button>${lixeira('lists', l.id, `Excluir a lista ${l.name}`)}</div>
       <form class="rapido" data-f="item"><input name="title" maxlength="120" placeholder="Adicionar item" aria-label="Item" autocomplete="off" required><input name="quantity" maxlength="40" placeholder="Qtd." aria-label="Quantidade ou detalhe" autocomplete="off"><button class="principal" aria-label="Adicionar">+</button></form>
       ${itens.length ? `<ul>${itens.map(i => `<li class="item ${i.in_cart ? 'feita' : ''}"><input type="checkbox" data-a="no-carrinho" data-id="${i.id}" ${i.in_cart ? 'checked' : ''} aria-label="Marcar ${esc(i.title)}"><button class="corpo" data-a="item" data-id="${i.id}"><b>${esc(i.title)}</b><small>${esc(i.quantity)}</small></button>${lixeira('list_items', i.id, `Excluir ${i.title}`)}</li>`).join('')}</ul>` : '<p class="vazio">Nada pendente nesta lista.</p>'}
@@ -180,7 +186,7 @@ async function verCompra(c) {
   if (!janela.open) janela.showModal()
 }
 function telaFilhos() {
-  return `<header><div><h1>Filhos</h1><p>Metas e compromissos de cada um</p></div></header>
+  return `${topo('Filhos', 'Metas e compromissos de cada um')}
     ${E.filhos.map(f => {
       const ts = E.tarefas.filter(t => t.child_id === f.id && !t.done && t.date >= hoje()).slice(0, 5), ms = E.metas.filter(m => m.child_id === f.id && !m.done)
       return `<section class="filho"><h2><span>${esc(f.name)}<small>${f.birth_date ? idade(f.birth_date) : ''}</small></span><button data-a="filho" data-id="${f.id}">Editar</button></h2>
@@ -192,7 +198,10 @@ function telaFilhos() {
     <button class="principal largo" data-a="filho">Adicionar filho</button>`
 }
 function telaAjustes() {
-  return `<header><div><h1>Ajustes</h1><p>${esc(E.familia.name)}</p></div></header>
+  return `${topo('Ajustes', esc(E.familia.name))}
+    <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-c="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="Modo">${Object.entries({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }).map(([k, n]) => `<button data-a="tema" data-c="modo" data-v="${k}" aria-pressed="${tema.modo === k}">${n}</button>`).join('')}</div>
+      <p class="nota">Vale só para este aparelho. No automático, segue o modo claro ou escuro do celular.</p></section>
     <section class="cartao"><h2>Google Agenda</h2><p>${E.google.conectado ? 'Conectada. Suas tarefas e as dos dois entram na sua agenda, com aviso no celular.' : 'Conecte para receber os avisos no iPhone. Cada um conecta a própria conta.'}</p>
       ${E.google.conectado ? '<div class="acoes"><button data-a="sincronizar">Atualizar agora</button><button data-a="desconectar">Desconectar</button></div>' : '<button class="principal" data-a="conectar">Conectar Google Agenda</button>'}
       <p class="nota">Itens privados também vão para a sua agenda. Se você compartilha sua agenda do Google com alguém que pode editá-la, essa pessoa consegue vê-los por lá.</p></section>
@@ -288,7 +297,19 @@ const acoes = {
   filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
   mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(E.visao, E.dia, Number(b.dataset.v)); return carregarPeriodo() },
   visao: b => { E.visao = b.dataset.v; try { localStorage.setItem('agenda-visao', E.visao) } catch { /* só não lembra da escolha */ } return carregarPeriodo() },
-  'abrir-dia': b => { E.visao = 'dia'; E.dia = b.dataset.v; scrollTo(0, 0); return carregarPeriodo() },
+  'escolher-dia': b => {
+    const antes = periodo(E.visao, E.dia).de; E.dia = b.dataset.v
+    if (periodo(E.visao, E.dia).de !== antes) return carregarPeriodo()
+    desenhar(); $(`.grade [data-v="${E.dia}"]`)?.focus({ preventScroll: true })
+  },
+  filtros: () => { E.filtros = !E.filtros; desenhar() },
+  tema: b => { tema.mudar(b.dataset.c, b.dataset.v); desenhar() },
+  criar: () => {
+    janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar"><button type="button" data-a="nova-tarefa" data-v="${E.aba === 'semana' ? E.dia : hoje()}">${icone('semana')}Tarefa ou compromisso</button>
+      <button type="button" data-a="nova-meta">${icone('metas')}Meta</button><button type="button" data-a="ir-lista">${icone('listas')}Item de compra</button></div></form>`
+    janela.showModal()
+  },
+  'ir-lista': () => { janela.close(); E.aba = 'listas'; desenhar(); scrollTo(0, 0); $('.rapido input')?.focus() },
   ano: b => { E.ano += Number(b.dataset.v); desenhar() },
   'nova-tarefa': b => novaTarefa({ date: b.dataset.v, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', assignee_id: b.dataset.filho ? null : E.eu.id }),
   tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),

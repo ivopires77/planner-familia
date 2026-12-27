@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Planner da família">
-  <rect width="512" height="512" fill="#0e6b62"/>
+  <rect width="512" height="512" fill="#3450b2"/>
   <rect x="80" y="112" width="352" height="328" rx="60" fill="#fff"/>
-  <g fill="#bfe6df"><rect x="152" y="76" width="30" height="72" rx="15"/><rect x="330" y="76" width="30" height="72" rx="15"/></g>
-  <g fill="#0e7c86"><circle cx="153" cy="218" r="33"/><path d="M117 296a36 36 0 0 1 72 0v86a12 12 0 0 1-12 12h-48a12 12 0 0 1-12-12z"/></g>
+  <g fill="#c9d5fb"><rect x="152" y="76" width="30" height="72" rx="15"/><rect x="330" y="76" width="30" height="72" rx="15"/></g>
+  <g fill="#3b62cf"><circle cx="153" cy="218" r="33"/><path d="M117 296a36 36 0 0 1 72 0v86a12 12 0 0 1-12 12h-48a12 12 0 0 1-12-12z"/></g>
   <g fill="#e9a93a"><circle cx="228" cy="290" r="25"/><path d="M201 350a27 27 0 0 1 54 0v34a10 10 0 0 1-10 10h-34a10 10 0 0 1-10-10z"/></g>
-  <g fill="#7a5ba8"><circle cx="289" cy="322" r="20"/><path d="M267 372a22 22 0 0 1 44 0v13a9 9 0 0 1-9 9h-26a9 9 0 0 1-9-9z"/></g>
-  <g fill="#d9694f"><circle cx="359" cy="218" r="33"/><path d="M323 296a36 36 0 0 1 72 0v86a12 12 0 0 1-12 12h-48a12 12 0 0 1-12-12z"/></g>
+  <g fill="#8a5fbf"><circle cx="289" cy="322" r="20"/><path d="M267 372a22 22 0 0 1 44 0v13a9 9 0 0 1-9 9h-26a9 9 0 0 1-9-9z"/></g>
+  <g fill="#e0604c"><circle cx="359" cy="218" r="33"/><path d="M323 296a36 36 0 0 1 72 0v86a12 12 0 0 1-12 12h-48a12 12 0 0 1-12-12z"/></g>
 </svg>
