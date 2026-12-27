@@ -112,7 +112,8 @@ function telaPlanos() {
 const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join(' e ')))}
   <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-k="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>${seg('tema', 'modo', { claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }, tema.modo)}</section>
   <section class="cartao"><h2>Quem vê o quê</h2><p>Tudo o que você lança é só seu. Para dividir, marque <b>Da casa</b>: aí os dois veem e podem alterar.</p></section>
-  <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras ficam em Para conferir até você lançar.</p><button data-a="aba" data-v="conferir">Abrir Para conferir</button>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p>'}</section>
+  <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras ficam em Para conferir até você lançar.</p><button data-a="aba" data-v="conferir">Abrir Para conferir</button>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p><button class="principal largo" data-a="ligar-banco">Ligar meu banco</button>'}
+    ${E.ligado && !E.ligado.slot ? '<div class="acoes"><button data-a="ligar-banco">Trocar chaves</button><button data-a="desligar-banco">Desligar banco</button></div><p class="nota">Desligar apaga as chaves e a lista Para conferir. O que você já lançou continua.</p>' : ''}</section>
   ${E.regras.length ? `<section class="cartao"><h2>Regras por nome</h2><p class="nota">Valem para o que vem do banco. Para criar outra, abra uma compra em Para conferir.</p><ul>${E.regras.map(r => `<li class="item"><div class="corpo"><b>${esc(r.match)}</b><small>${r.kind === 'entrada' ? 'Entrada' : 'Gasto'} · ${esc(r.category)}${r.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}</small></div><button data-a="apagar" data-t="fin_rules" data-c="id" data-id="${r.id}">Apagar</button></li>`).join('')}</ul></section>` : ''}
   <section class="cartao"><h2>Avisos de vencimento</h2><p>Chegam pelo Google Agenda, às 9h. Cada um precisa ter conectado a própria agenda no planner.</p><a class="botao" href="../">Abrir o planner</a></section>
   <button class="perigo largo" data-a="sair">Sair da conta</button>`
@@ -158,6 +159,12 @@ const formularios = {
         <div>${campo('Quando o nome tiver', `<input name="trecho" maxlength="60" autocomplete="off" value="${esc(pedaco(x))}">`)}<label class="chave"><input type="checkbox" name="antigos"><span>Corrigir as já lançadas<small>Muda só a categoria do que veio do banco com este nome.</small></span></label></div></div>`)
     $('button.principal', janela).insertAdjacentHTML('afterend', `<button type="button" class="largo" data-a="ignorar" data-id="${x.id}">Ignorar</button>`)
   },
+  banco: () => abrir(E.ligado ? 'Trocar chaves' : 'Ligar meu banco', 'banco', `<p class="nota">A ligação é feita pela Pluggy, só para leitura: ela não paga nem transfere.</p>
+    <ol class="passos"><li>Entre em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a> e conecte o seu banco.</li><li>Em <a href="https://dashboard.pluggy.ai" target="_blank" rel="noopener">dashboard.pluggy.ai</a>, crie uma aplicação e copie o Client ID e o Client Secret.</li><li>Na aplicação, abra a demonstração, conecte o Meu Pluggy e, no menu de três pontos, toque em “Copiar Item ID”.</li></ol>
+    ${campo('Client ID', '<input name="client_id" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" required>')}
+    ${campo('Client Secret', '<input name="client_secret" type="password" maxlength="200" autocomplete="new-password" required>')}
+    ${campo('Item ID (se tiver mais de um, separe por vírgula)', '<textarea name="itens" rows="2" maxlength="1000" autocapitalize="off" spellcheck="false" required></textarea>')}
+    <p class="nota">Só você vê as suas compras. As chaves ficam guardadas no servidor e o app nunca as mostra de novo. Nunca coloque aqui a senha do banco.</p>`),
   conta: x => abrir(x.id ? 'Editar conta' : 'Nova conta a pagar', 'conta', `${oculto(x)}${texto('Qual conta?', 'title', x.title, 'Luz, escola, aluguel…')}<div class="duplo">${valor('Valor aproximado', 'amount', x.amount)}${dias('Vence', 'due_day', x.due_day ?? 10)}</div>${categorias(GASTOS, x.category ?? 'Casa')}
     ${campo('Repete', `<select name="repete">${opcoes([['sempre', 'Todo mês'], ['uma', `Só em ${nomeMes(x.first_month ?? E.mes)}`], ...(x.id ? [['fim', `Até ${nomeMes(E.mes)} e depois para`]] : [])], x.last_month ? x.last_month === x.first_month ? 'uma' : 'fim' : 'sempre')}</select>`)}${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_bills', 'id', x.id]),
   cartao: x => abrir(x.id ? 'Editar cartão' : 'Novo cartão', 'cartao', `${oculto(x)}${texto('Nome do cartão', 'name', x.name, 'Um apelido')}<p class="nota">Use só um apelido. Nunca coloque o número do cartão.</p><div class="duplo">${dias('Fecha', 'closing_day', x.closing_day ?? 28)}${dias('Vence', 'due_day', x.due_day ?? 5)}</div>${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_cards', 'id', x.id]),
@@ -193,7 +200,7 @@ let lendo = false
 async function lerBanco(aviso) {
   if (lendo || !E.ligado) return
   lendo = true
-  try { const r = await api.lerBanco(); if (!janela.open) await recarregar(); if (aviso) avisar(r.novas ? `${r.novas} ${r.novas > 1 ? 'novidades' : 'novidade'} do banco` : 'Nada novo no banco') } finally { lendo = false }
+  try { const r = await api.banco(); if (!janela.open) await recarregar(); if (aviso) avisar(r.novas ? `${r.novas} ${r.novas > 1 ? 'novidades' : 'novidade'} do banco` : 'Nada novo no banco') } finally { lendo = false }
 }
 const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
 const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias' }
@@ -237,6 +244,13 @@ const acoes = {
     janela.close(); await recarregar()
   },
   'ler-banco': async b => { b.disabled = true; b.textContent = 'Lendo o banco…'; try { await lerBanco(true) } finally { if (b.isConnected) desenhar() } },
+  'ligar-banco': () => formularios.banco(),
+  'desligar-banco': async b => {
+    if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para desligar'; return }
+    b.disabled = true
+    try { await api.banco({ acao: 'desligar' }) } catch (e) { b.disabled = false; throw e }
+    await recarregar(); avisar('Banco desligado')
+  },
   apagar: async b => {
     if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para apagar'; return }
     await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules'].includes(b.dataset.t)) sincronizar()
@@ -253,6 +267,12 @@ const envios = {
     const igual = E.regras.find(k => k.kind === x.kind && k.match === trecho)
     await (igual ? api.mudar('fin_rules', { id: igual.id }, r) : api.criar('fin_rules', { kind: x.kind, match: trecho, ...r }))
     if (e.antigos.checked) for (const l of jaLancados(E, x.kind, trecho)) if (l.category !== d.category) await api.mudar('fin_entries', { id: l.id }, { category: d.category })
+  },
+  banco: async d => {
+    const r = await api.banco({ acao: 'ligar', client_id: d.client_id, client_secret: d.client_secret, itens: d.itens })
+    if (!r.conectado) throw new Error('Ligar o banco pelo app ainda não está ativo no servidor')
+    janela.innerHTML = '' // não deixa as chaves na tela escondida
+    avisar('Banco ligado. As compras estão em Para conferir.')
   },
   entrar: d => api.entrar(d.email, d.senha),
   lancamento: async (d, e) => {
@@ -313,7 +333,7 @@ document.addEventListener('change', async ev => {
   await recarregar().catch(erro)
 })
 janela.addEventListener('click', e => { if (e.target === janela) janela.close() })
-document.addEventListener('visibilitychange', () => { if (!document.hidden && E.eu && !janela.open) recarregar().catch(erro) })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && E.eu && !janela.open) recarregar().then(lerSeVelho).catch(erro) })
 
 // ---------- início ----------
 async function entrou(u) {

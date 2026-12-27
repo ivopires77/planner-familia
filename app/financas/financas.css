@@ -7,3 +7,5 @@
 .etiqueta{white-space:nowrap;font-size:.75rem;font-weight:600;color:var(--p0)}button.meta{text-align:left;width:100%;display:block}.filtro-quem{margin-bottom:12px;display:flex}
 .aceitar{flex:none;width:44px;padding:0;border-radius:50%;color:var(--forte);font-weight:700}.conferir{margin:0 0 14px}
 .regra:not(:has([name=sempre]:checked))>div{display:none}
+.passos{list-style:decimal;padding-left:22px;margin:0 0 14px;font-size:.92rem;line-height:1.5}.passos li{margin-bottom:6px}
+.passos a{color:var(--forte)}.passos{margin-top:10px}

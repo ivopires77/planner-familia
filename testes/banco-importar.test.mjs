@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, C, criarBanco } from './banco.mjs'
-import { traduzir, conciliar, diaBR } from '../supabase/functions/banco/nucleo.js'
+import { traduzir, conciliar, diaBR, lerChaves } from '../supabase/functions/banco/nucleo.js'
 import { parecido, grupos } from '../app/financas/contas.js'
 const tx = (id, o = {}) => ({ id, accountId: 'k', description: 'Loja', amount: 10, type: 'DEBIT', status: 'POSTED', date: '2026-12-10T03:00:00.000Z', category: 'Groceries', ...o })
 const cartao = (transacoes, faturas = [{ id: 'f1', dueDate: '2027-01-05T03:00:00.000Z' }]) => traduzir({ tipo: 'CREDIT', transacoes, faturas }, '2026-12-01')
@@ -60,4 +60,18 @@ test('compras do banco são só do dono e lançam tudo de uma vez', async () => 
   assert.equal((await como(B, 'select * from fin_entries')).length, 0)
   await como(A, 'delete from fin_entries where group_id=$1', [e[0].group_id])
   assert.equal((await como(A, 'select * from fin_bank where entry_id is null')).length, 2)
+})
+
+test('ligar o banco: confere o que foi colado', () => {
+  const id = '0f0e0d0c-0b0a-4908-8706-050403020100', b = { client_id: ' abc ', client_secret: 'segredo', itens: `${id}, ${id}\n` }
+  assert.deepEqual(lerChaves(b), { client_id: 'abc', client_secret: 'segredo', items: [id] })
+  for (const x of [undefined, { ...b, client_id: '' }, { ...b, client_secret: 'a b' }]) assert.match(lerChaves(x).erro, /Client ID/)
+  for (const itens of ['', 'abc', `${id} minhasenha`]) assert.match(lerChaves({ ...b, itens }).erro, /Item ID/)
+})
+test('chaves do banco são inacessíveis pelo app, até para o dono', async () => {
+  await como.servidor(`insert into fin_bank_keys(user_id,client_id,client_secret,items) values ('${B}','i','s','{x}')`)
+  await como.servidor(`insert into fin_bank_owners(user_id,slot) values ('${B}',null)`)
+  for (const u of [A, B, null]) for (const q of ['select * from fin_bank_keys', 'delete from fin_bank_keys', `update fin_bank_keys set client_id='z'`]) await assert.rejects(como(u, q), /permission denied/)
+  assert.equal((await como(B, 'select slot from fin_bank_owners')).length, 1)
+  assert.equal((await como(A, `select * from fin_bank_owners where user_id='${B}'`)).length, 0)
 })

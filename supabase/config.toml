@@ -1,2 +1,5 @@
+# As duas funções conferem o login por conta própria.
 [functions.agenda]
+verify_jwt = false
+[functions.banco]
 verify_jwt = false
