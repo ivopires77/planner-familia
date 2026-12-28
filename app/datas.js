@@ -59,3 +59,12 @@ export function doPeriodo(metas, tipo, dia, ref = hoje()) {
 }
 // Novo prazo sugerido: conta do prazo atual, ou de hoje se ele já passou.
 export const adiar = (due, passo, ref = hoje()) => mover(passo, due && due > ref ? due : ref, 1)
+// ---------- resumo ----------
+// Separa os itens de um período: o que ficou para trás, o que vem de hoje em diante e o que já passou.
+// Um evento de vários dias aparece em cada dia, mas conta uma vez só.
+export function resumir(dias, ref = hoje()) {
+  const pendente = x => x.tarefa ? !x.feita : !x.passou, unicos = l => new Set(l.map(x => x.id)).size
+  const todos = dias.flatMap(({ d, itens }) => itens.map(x => ({ ...x, d }))), antes = todos.filter(x => x.d < ref), atrasada = x => x.tarefa && !x.feita
+  return { total: unicos(todos), falta: unicos(todos.filter(pendente)), atrasadas: antes.filter(atrasada), passou: antes.filter(x => !atrasada(x)),
+    frente: dias.filter(({ d, itens }) => d === ref || (d > ref && itens.length)) }
+}
