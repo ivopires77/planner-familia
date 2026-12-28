@@ -73,7 +73,7 @@ test('avisos: aparelhos e chaves são só do servidor', async () => {
 })
 test('orçamento pelo banco: junta por lugar, usa a categoria da pessoa e pula o que acabou', () => {
   const mes = '2026-11-01', x = (title, amount, o = {}) => ({ title, amount, kind: 'gasto', category: 'Outros', month: mes, date: '2026-11-05', part: 1, parts: 1, purchase: null, ignored: false, reason: null, source: 'c', ...o })
-  const l = montarOrcamento([x('LOJA 1', 10.1), x('Loja 2', 20.2), x('PIX', 9, { ignored: true }), x('IDA', 9, { reason: 'passagem' }), x('SICLANO', 9, { source: 'fora' }), x('OUTRO MES', 9, { month: '2026-12-01' }), x('RENDA', 9, { kind: 'entrada' }), x('SOFA', 5, { part: 2, parts: 4, purchase: 's' }), x('PNEU', 5, { part: 3, parts: 3, purchase: 'p' })],
+  const l = montarOrcamento([x('LOJA 1', 10.1), x('Loja 2', 20.2), x('PIX', 9, { ignored: true }), x('IDA', 3, { reason: 'passagem' }), x('TROCA', 9), x('TROCA', 9, { kind: 'entrada', account: 'cartao' }), x('SICLANO', 9, { source: 'fora' }), x('OUTRO MES', 9, { month: '2026-12-01' }), x('RENDA', 9, { kind: 'entrada' }), x('SOFA', 5, { part: 2, parts: 4, purchase: 's' }), x('PNEU', 5, { part: 3, parts: 3, purchase: 'p' })],
     { mes, inicio: '2026-12-01', fora: ['fora'], aprendidas: new Map([[letras('LOJA'), { title: 'Lojinha', category: 'Casa' }]]) })
-  assert.deepEqual(l.map(i => [i.title, i.category, i.amount, i.last_month, i.history.length]), [['Lojinha', 'Casa', 30.3, null, 2], ['SOFA', 'Outros', 5, '2027-01-01', 1]])
+  assert.deepEqual(l.map(i => [i.title, i.category, i.amount, i.last_month, i.history.length]), [['Lojinha', 'Casa', 30.3, null, 2], ['SOFA', 'Outros', 5, '2027-01-01', 1], ['IDA', 'Outros', 3, null, 1]])
 })
