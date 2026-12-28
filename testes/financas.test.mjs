@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, C, criarBanco } from './banco.mjs'
 import { planejar } from '../supabase/functions/agenda/nucleo.js'
-import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas } from '../app/financas/contas.js'
+import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento } from '../app/financas/contas.js'
 let como, fam
 const um = async (u, sql, p) => (await como(u, sql, p))[0]
 const lancar = (u, x) => um(u, `insert into fin_entries(${Object.keys(x)}) values(${Object.keys(x).map((_, i) => `$${i + 1}`)}) returning *`, Object.values(x))
@@ -121,4 +121,15 @@ test('dívida particular só o dono vê', async () => {
   assert.deepEqual([(await como(A, 'select * from fin_debts')).length, (await como(B, 'select * from fin_debts')).length], [1, 0])
   await assert.rejects(como(null, 'select * from fin_debts'), /permission denied/)
   await assert.rejects(como(A, 'update fin_debts set paid_parts = 2'), /check constraint/)
+})
+test('orçamento: soma por categoria e respeita início e fim', () => {
+  const b = (o = {}) => ({ id: 'b', title: 'x', category: 'Mercado', amount: 100, first_month: '2026-12-01', last_month: null, shared: false, ...o }), m = '2027-01-01'
+  const o = orcamento({ cartoes: [], faturas: [], contas: [], banco: [], orcamentos: [b(), b({ amount: 50 }), b({ category: 'Casa', amount: 10, last_month: '2026-12-01' })], lancamentos: [{ id: '1', kind: 'entrada', amount: 500, month: m, category: 'x', shared: false }, { id: '2', kind: 'gasto', amount: 30, month: m, category: 'Mercado', shared: false }, { id: '3', kind: 'gasto', amount: 7, month: m, category: 'Casa', shared: false }] }, m, 'tudo')
+  assert.deepEqual([o.orcado, o.gastou, o.sobra, o.categorias.map(c => [c.nome, c.orcado, c.gasto]), o.fora], [15000, 3700, 35000, [['Mercado', 15000, 3000]], [['Casa', 700]]])
+})
+test('orçamento: particular só o dono vê, e a base só o servidor grava', async () => {
+  await como(A, `insert into fin_budget(title,category,amount,first_month) values('X','Casa',10,'2026-12-01')`)
+  assert.deepEqual([(await como(A, 'select * from fin_budget')).length, (await como(B, 'select * from fin_budget')).length], [1, 0])
+  await assert.rejects(como(null, 'select * from fin_budget'), /permission denied/)
+  await assert.rejects(como(A, `update fin_budget set base_month='2026-11-01'`), /permission denied/)
 })
