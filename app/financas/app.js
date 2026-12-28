@@ -11,7 +11,7 @@ const nomeMes = (m, o = { month: 'long' }) => fmt(m, o)
 const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['Roxo', '#6b45b0'], rosa: ['Rosa', '#ad376c'], ambar: ['Âmbar', '#d9962b'] }
 const GASTOS = ['Mercado', 'Casa', 'Filhos', 'Escola', 'Saúde', 'Transporte', 'Lazer', 'Roupas', 'Outros'], ENTRADAS = ['Salário', 'Extra', 'Outros']
 const tema = window.tema, app = $('#app'), janela = $('#janela')
-const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', pessoas: [], cartoes: [], contas: [], economias: [], limites: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set() }
+const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set() }
 
 let relogio
 function avisar(m, erro) {
@@ -52,7 +52,7 @@ function sincronizar() {
 
 // ---------- telas ----------
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
-  resumo: '<path d="M4 20h16M7 16v-4M12 16V6M17 16v-7"/>', contas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>', cartoes: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
+  resumo: '<path d="M4 20h16M7 16v-4M12 16V6M17 16v-7"/>', analitico: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>', contas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>', cartoes: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
   planos: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".6"/>', mais: '<path d="M12 5v14M5 12h14"/>', entrada: '<path d="M12 4v14M6 12l6 6 6-6"/>', gasto: '<path d="M12 20V6M6 12l6-6 6 6"/>',
   ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 }[k]}</svg>`
@@ -66,25 +66,43 @@ const nomeCartao = id => E.cartoes.find(c => c.id === id)?.name ?? 'Cartão'
 function desenhar() {
   const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(E.pessoas.find(p => p.user_id === E.eu.id).name)}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
-    <main>${{ resumo: telaResumo, contas: telaContas, cartoes: telaCartoes, planos: telaPlanos, conferir: telaConferir, ajustes: telaAjustes }[E.aba]()}</main>
-    <nav>${aba('resumo', 'Resumo')}${aba('contas', 'Contas')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button>${aba('cartoes', 'Cartões')}${aba('planos', 'Planos')}</nav>`
+    <main>${{ resumo: telaResumo, analitico: telaAnalitico, contas: telaContas, cartoes: telaCartoes, planos: telaPlanos, conferir: telaConferir, ajustes: telaAjustes }[E.aba]()}</main>
+    <nav>${aba('resumo', 'Resumo')}${aba('analitico', 'Analítico')}${aba('contas', 'Contas')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button>${aba('cartoes', 'Cartões')}${aba('planos', 'Planos')}</nav>`
 }
 function linhaLancamento(x, rapido) {
   const volta = x.kind === 'entrada' || x.amount < 0 // retirada da economia volta para o mês
   const detalhe = [fmt(x.date, { day: 'numeric', month: 'short' }), x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
   return `<li class="item"><button class="corpo" data-a="editar" data-t="lancamento" data-id="${x.id}"><b>${esc(x.title)}</b><small>${detalhe} · ${dono(x)}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
 }
+const botaoLer = () => `<button class="largo atualizar" data-a="atualizar">Atualizar${E.ligado?.synced_at ? `<small>${lidoEm(E.ligado.synced_at)}</small>` : ''}</button>`
+const porCategoria = (l, kind, total) => l.map(([c, v]) => `<button class="corpo meta" data-a="detalhe" data-v="${kind}:${esc(c)}" aria-label="Ver lançamentos de ${esc(c)}">${medida(c, v, total, rs(v))}</button>`).join('')
 function telaResumo() {
-  const r = resumo(E, E.mes, E.quem), l = [...r.lista].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
+  const agora = mesDe(hoje()), r = resumo(E, E.mes, E.quem, agora), aberto = E.mes >= agora, frase = r.sobrou < 0 ? (aberto ? 'Deve faltar no mês' : 'Faltou no mês') : aberto ? 'Deve sobrar no mês' : 'Sobrou no mês'
   return `${topo(nomeMes(E.mes, { month: 'long', year: 'numeric' }), { tudo: 'O seu e o da casa', meu: 'Só o que é particular seu', casa: 'O que os dois dividem' }[E.quem])}${barraMes()}
-    ${avisoBanco()}<section class="saldo"><small>${r.sobrou < 0 ? 'Faltou no mês' : 'Sobrou no mês'}</small><strong>${rs(r.sobrou)}</strong><dl><div><dt>Entrou</dt><dd>${rs(r.entrou)}</dd></div><div><dt>Gastou</dt><dd>${rs(r.gastou)}</dd></div><div><dt>Guardou</dt><dd>${rs(r.guardou)}</dd></div></dl>
+    ${avisoBanco()}<section class="cartao"><h2><span>Entradas</span><span>${rs(r.entrou + r.previsto)}</span></h2>
+      ${r.entradas.length ? `<p class="nota">Já entrou ${rs(r.entrou)}</p>${porCategoria(r.entradas, 'entrada', r.entrou)}` : ''}
+      ${r.previstas.length ? `<p class="nota">Previsto ${rs(r.previsto)}</p><ul>${r.previstas.map(p => `<li class="item"><button class="corpo" data-a="editar" data-t="prevista" data-id="${p.id}"><b>${esc(p.title)}</b><small>Previsto para o dia ${Number(p.dia.slice(8))} · ${dono(p)}</small></button><span class="valor">${rs(p.valor)}</span></li>`).join('')}</ul>` : ''}
+      ${r.entradas.length || r.previstas.length ? '' : '<p class="vazio">Nenhuma entrada neste mês.</p>'}<button class="largo" data-a="nova" data-v="prevista">+ Entrada de todo mês</button></section>
+    <section class="saldo"><small>${frase}</small><strong>${rs(r.sobrou)}</strong><dl><div><dt>Entradas</dt><dd>${rs(r.entrou + r.previsto)}</dd></div><div><dt>Gastos</dt><dd>${rs(r.gastou)}</dd></div><div><dt>Guardado</dt><dd>${rs(r.guardou)}</dd></div></dl>
+      ${r.previsto ? `<p>Conta com ${rs(r.previsto)} previstos, que ainda não chegaram.</p>` : ''}
       ${r.eventual ? `<p>${rs(r.eventual)} do que entrou é eventual. Sem isso: <b>${rs(r.sobrou - r.eventual)}</b></p>` : ''}
       ${r.falta ? `<p>Ainda há ${rs(r.falta)} em contas a pagar. Depois delas: <b>${rs(r.sobrou - r.falta)}</b></p>` : ''}
       ${r.oculto ? `<p>${rs(r.oculto)} em gastos ocultos estão fora desta conta.</p>` : ''}</section>
-    <button class="largo atualizar" data-a="atualizar">Atualizar${E.ligado?.synced_at ? `<small>${lidoEm(E.ligado.synced_at)}</small>` : ''}</button>
-    <div class="duas"><section class="cartao"><h2>Lançamentos</h2>${l.length ? `<p class="nota">Toque em ⋯ para trocar a categoria ou ocultar.</p><ul>${l.map(x => linhaLancamento(x, true)).join('')}</ul>` : '<p class="vazio">Nada lançado neste mês. Toque no + para começar.</p>'}
-      ${r.escondidos.length ? `<details class="ocultos"><summary>Ocultos (${r.escondidos.length})</summary><ul>${r.escondidos.map(x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${rs(cent(x.amount))}</small></div><button data-a="mostrar" data-id="${x.id}">Mostrar</button></li>`).join('')}</ul></details>` : ''}</section>
-    ${r.categorias.length ? `<section class="cartao"><h2>Para onde foi</h2>${r.categorias.map(([c, v]) => medida(c, v, r.gastou, rs(v))).join('')}</section>` : ''}</div>`
+    ${botaoLer()}
+    <section class="cartao"><h2><span>Gastos por categoria</span><span>${rs(r.gastou)}</span></h2>${r.categorias.length ? `<p class="nota">Toque em uma categoria para ver cada lançamento.</p>${porCategoria(r.categorias, 'gasto', r.gastou)}` : '<p class="vazio">Nenhum gasto neste mês.</p>'}</section>`
+}
+// Lançamento por lançamento, com filtro por categoria.
+function telaAnalitico() {
+  const r = resumo(E, E.mes, E.quem, mesDe(hoje())), tipos = { gasto: 'Gastos', entrada: 'Entradas', guardar: 'Economias' }, [kind, cat] = E.filtro.split(':')
+  const l = r.lista.filter(x => !E.filtro || (x.kind === kind && (!cat || x.category === cat))).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
+  const ops = [['', 'Tudo'], ['gasto', 'Todos os gastos'], ...r.categorias.map(([c]) => [`gasto:${c}`, `Gastos: ${c}`]), ['entrada', 'Todas as entradas'], ...r.entradas.map(([c]) => [`entrada:${c}`, `Entradas: ${c}`])]
+  if (!ops.some(([k]) => k === E.filtro)) ops.push([E.filtro, `${tipos[kind]}: ${cat}`])
+  const total = k => soma(l.filter(x => x.kind === k)), partes = Object.keys(tipos).filter(total).map(k => `${tipos[k]} ${rs(total(k))}`)
+  return `${topo('Analítico', `${nomeMes(E.mes, { month: 'long', year: 'numeric' })}, lançamento por lançamento`)}${barraMes()}
+    <section class="cartao">${campo('Mostrar', `<select data-filtro>${opcoes(ops.map(([k, n]) => [esc(k), n]), esc(E.filtro))}</select>`)}
+      <p class="nota">${l.length} ${l.length === 1 ? 'lançamento' : 'lançamentos'}${partes.length ? ` · ${partes.join(' · ')}` : ''}. Toque em ⋯ para trocar a categoria ou ocultar.</p>
+      ${l.length ? `<ul>${l.map(x => linhaLancamento(x, true)).join('')}</ul>` : '<p class="vazio">Nada lançado aqui. Toque no + para começar.</p>'}
+      ${r.escondidos.length ? `<details class="ocultos"><summary>Ocultos (${r.escondidos.length})</summary><ul>${r.escondidos.map(x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${rs(cent(x.amount))}</small></div><button data-a="mostrar" data-id="${x.id}">Mostrar</button></li>`).join('')}</ul></details>` : ''}</section>`
 }
 const lidoEm = h => `Lido do banco ${new Date(h).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
 function avisoBanco() {
@@ -203,6 +221,8 @@ const formularios = {
     <p class="nota">Só você vê as suas compras. As chaves ficam guardadas no servidor e o app nunca as mostra de novo. Nunca coloque aqui a senha do banco.</p>`),
   maisBanco: () => abrir('Adicionar outro banco', 'mais-banco', `<ol class="passos"><li>Confira se o banco já está conectado em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a>.</li><li>Em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener">passport.pluggy.ai/acesso-api</a>, procure “Conexões na API” e copie o Item ID deste banco.</li></ol>
     ${campo('Item ID', '<textarea name="itens" rows="2" maxlength="1000" autocapitalize="off" spellcheck="false" required></textarea>')}<p class="nota">Use a mesma conta da Pluggy que já está ligada aqui.</p>`),
+  prevista: x => abrir(x.id ? 'Editar entrada de todo mês' : 'Entrada de todo mês', 'prevista', `${oculto(x)}<input type="hidden" name="match" value="${esc(x.match)}">${texto('O que é?', 'title', x.title, 'Salário, aluguel…')}<div class="duplo">${valor('Quanto costuma ser', 'amount', x.amount)}${dias('Costuma cair', 'due_day', x.due_day ?? 5)}</div>${categorias(ENTRADAS, x.category)}
+    <p class="nota">Aparece como previsto em cada mês, até o dinheiro chegar com este nome.</p>${casa(x, x.id)}`, x.id && ['fin_incomes', 'id', x.id, 'Apagar previsão']),
   conta: x => abrir(x.id ? 'Editar conta' : 'Nova conta a pagar', 'conta', `${oculto(x)}${texto('Qual conta?', 'title', x.title, 'Luz, escola, aluguel…')}<div class="duplo">${valor('Valor aproximado', 'amount', x.amount)}${dias('Vence', 'due_day', x.due_day ?? 10)}</div>${categorias(GASTOS, x.category ?? 'Casa')}
     ${campo('Repete', `<select name="repete">${opcoes([['sempre', 'Todo mês'], ['uma', `Só em ${nomeMes(x.first_month ?? E.mes)}`], ...(x.id ? [['fim', `Até ${nomeMes(E.mes)} e depois para`]] : [])], x.last_month ? x.last_month === x.first_month ? 'uma' : 'fim' : 'sempre')}</select>`)}${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_bills', 'id', x.id]),
   cartao: x => abrir(x.id ? 'Editar cartão' : 'Novo cartão', 'cartao', `${oculto(x)}${texto('Nome do cartão', 'name', x.name, 'Um apelido')}<p class="nota">Use só um apelido. Nunca coloque o número do cartão.</p><div class="duplo">${dias('Fecha', 'closing_day', x.closing_day ?? 28)}${dias('Vence', 'due_day', x.due_day ?? 5)}</div>${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_cards', 'id', x.id]),
@@ -247,9 +267,10 @@ async function lerBanco(aviso) {
   try { await api.banco(); const n = janela.open ? 0 : await recarregar(); if (aviso) avisar(n ? `${n} ${n > 1 ? 'lançamentos novos' : 'lançamento novo'}` : 'Nada novo no banco') } finally { lendo = false }
 }
 const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
-const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias' }
+const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes' }
 const acoes = {
-  aba: b => { E.aba = b.dataset.v; desenhar(); scrollTo(0, 0) },
+  detalhe: b => { E.filtro = b.dataset.v; E.aba = 'analitico'; desenhar(); scrollTo(0, 0) },
+  aba: b => { E.aba = b.dataset.v; E.filtro = ''; desenhar(); scrollTo(0, 0) },
   ver: b => { E[b.dataset.k] = b.dataset.v; desenhar() },
   mes: b => { E.mes = somarMes(E.mes, Number(b.dataset.v)); desenhar() },
   tema: b => { tema.mudar(b.dataset.k, b.dataset.v); desenhar() },
@@ -257,7 +278,7 @@ const acoes = {
   trocar: async () => { api.trocar(); E.eu = await api.sessao(); await recarregar() },
   sair: async () => { await api.sair?.(); location.reload() },
   criar: () => {
-    janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar">${[['gasto', 'gasto', 'Gasto'], ['entrada', 'entrada', 'Entrada de dinheiro'], ['conta', 'contas', 'Conta a pagar'], ['cartao', 'cartoes', 'Cartão'], ['economia', 'planos', 'Meta de economia']].map(([v, i, n]) => `<button type="button" data-a="nova" data-v="${v}">${icone(i)}${n}</button>`).join('')}</div></form>`
+    janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar">${[['gasto', 'gasto', 'Gasto'], ['entrada', 'entrada', 'Entrada de dinheiro'], ['conta', 'contas', 'Conta a pagar'], ['cartao', 'cartoes', 'Cartão'], ['prevista', 'entrada', 'Entrada de todo mês'], ['economia', 'planos', 'Meta de economia']].map(([v, i, n]) => `<button type="button" data-a="nova" data-v="${v}">${icone(i)}${n}</button>`).join('')}</div></form>`
     janela.showModal()
   },
   nova: b => {
@@ -281,11 +302,15 @@ const acoes = {
     const x = E.lancamentos.find(l => l.id === b.dataset.id), outros = doMesmoNome(E, x).filter(l => l.id !== x.id && !(x.group_id && l.group_id === x.group_id)).length
     janela.innerHTML = `<form><h2>${esc(x.title)}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><p class="nota">${fmt(x.date, { day: 'numeric', month: 'long' })} · ${rs(cent(x.amount))} · hoje em ${esc(x.category)}</p>
       ${outros ? `<label class="chave"><input type="checkbox" name="todos" checked><span>Valer para todos com este nome<small>Mais ${outros} em ${esc(x.category)}. Desmarcado, muda só este.</small></span></label>` : ''}
-      ${botoesCategoria(x)}${x.kind === 'gasto' ? `<button type="button" class="largo" data-a="ocultar" data-id="${x.id}">Ocultar do Resumo</button><p class="nota">Oculto, sai do Resumo e do “Faltou no mês”. Nada é apagado.</p>` : ''}<button type="button" class="largo" data-a="editar" data-t="lancamento" data-id="${x.id}">Editar tudo</button></form>`
+      ${botoesCategoria(x)}${x.kind === 'gasto' ? `<button type="button" class="largo" data-a="ocultar" data-id="${x.id}">Ocultar do Resumo</button><p class="nota">Oculto, sai do Resumo e do “Faltou no mês”. Nada é apagado.</p>` : ''}${x.kind === 'entrada' && x.owner_id === E.eu.id ? `<button type="button" class="largo" data-a="repetir" data-id="${x.id}">Repete todo mês</button>` : ''}<button type="button" class="largo" data-a="editar" data-t="lancamento" data-id="${x.id}">Editar tudo</button></form>`
     janela.showModal(); $(`[data-v="${CSS.escape(x.category)}"]`, janela)?.setAttribute('aria-pressed', 'true')
   },
   categoria: async b => { const l = escolhidos(b); await api.ajustar(l, { category: b.dataset.v }); janela.close(); await recarregar(); avisar(`${b.dataset.v}${l.length > 1 ? `, em ${l.length} lançamentos` : ''}`) },
-  ocultar: async b => { const l = escolhidos(b); await api.ajustar(l, { hidden: true }); janela.close(); await recarregar(); avisar(`${l.length > 1 ? `${l.length} ocultos` : 'Oculto'}. Para desfazer, veja Ocultos no fim da lista.`) },
+  ocultar: async b => { const l = escolhidos(b); await api.ajustar(l, { hidden: true }); janela.close(); await recarregar(); avisar(`${l.length > 1 ? `${l.length} ocultos` : 'Oculto'}. Para desfazer, veja Ocultos no fim do Analítico.`) },
+  repetir: b => {
+    const x = E.lancamentos.find(l => l.id === b.dataset.id), nome = chave(E.banco.find(k => k.entry_id === x.id)?.title ?? x.title).slice(0, 60), ja = E.previsoes.find(p => p.owner_id === x.owner_id && nome.includes(p.match))
+    formularios.prevista(ja ?? { title: x.title, category: x.category, amount: x.amount, due_day: Number(x.date.slice(8)), shared: x.shared, match: nome })
+  },
   mostrar: async b => { await api.ajustar(escolhidos(b), { hidden: false }); await recarregar() },
   pular: b => { E.puladas.add(b.dataset.v); desenhar() },
   rever: () => { E.puladas.clear(); desenhar() },
@@ -316,7 +341,7 @@ const acoes = {
   },
   apagar: async b => {
     if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para apagar'; return }
-    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules'].includes(b.dataset.t)) sincronizar()
+    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules', 'fin_incomes'].includes(b.dataset.t)) sincronizar()
   },
 }
 const reais = c => c / 100, dividir = e => e.shared ? { shared: e.shared.checked } : {}
@@ -360,6 +385,11 @@ const envios = {
     if (x && d.category) await api.ajustar(E.lancamentos.filter(l => l.id === x.id || (x.group_id && l.group_id === x.group_id)).map(l => l.id), { category: d.category })
     if (d.card_id || x?.card_id) sincronizar()
   },
+  prevista: async (d, e) => {
+    const x = E.previsoes.find(p => p.id === d.id), title = d.title.trim(), doNome = chave(title).slice(0, 60), match = d.match && !(x && x.match === chave(x.title).slice(0, 60)) ? d.match : doNome
+    if (match.length < 3) throw new Error('Escreva pelo menos 3 letras no nome')
+    await gravar('fin_incomes', d.id, { title, category: d.category, amount: reais(lerValor(d.amount)), due_day: Number(d.due_day), match, ...dividir(e) })
+  },
   conta: async (d, e) => {
     const x = E.contas.find(c => c.id === d.id), ini = x?.first_month ?? E.mes
     await gravar('fin_bills', d.id, { title: d.title.trim(), category: d.category, amount: reais(lerValor(d.amount)), due_day: Number(d.due_day), remind_days: d.remind_days === '' ? null : Number(d.remind_days), first_month: ini,
@@ -390,6 +420,7 @@ document.addEventListener('submit', async ev => {
 document.addEventListener('input', ev => { if (janela.contains(ev.target)) ajustarForm() })
 document.addEventListener('change', async ev => {
   const i = ev.target, id = i.dataset.id
+  if ('filtro' in i.dataset) { E.filtro = i.value; return desenhar() }
   if (i.dataset.fonte) {
     const f = i.dataset.fonte, l = (E.ligado.hidden ?? []).filter(x => x !== f)
     i.disabled = true

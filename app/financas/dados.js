@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from '../config.js'
 import { hoje } from '../datas.js'
 import { mesDe, somarMes } from './contas.js'
 const ok = ({ data, error }) => { if (error) throw error; return data }
-const TABELAS = { cartoes: 'fin_cards', contas: 'fin_bills', economias: 'fin_savings', limites: 'fin_limits', lancamentos: 'fin_entries' }
+const TABELAS = { cartoes: 'fin_cards', contas: 'fin_bills', economias: 'fin_savings', limites: 'fin_limits', previsoes: 'fin_incomes', lancamentos: 'fin_entries' }
 
 function real() {
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
@@ -62,6 +62,7 @@ function demonstracao() {
     pessoas: [{ user_id: 'p1', name: 'Pessoa 1' }, { user_id: 'p2', name: 'Pessoa 2' }],
     fin_cards: [nubo, meu], fin_invoices: [], fin_rules: [], fin_savings: [viagem],
     fin_bills: [luz, x({ title: 'Escola', category: 'Escola', amount: 890, due_day: 5, remind_days: 1, first_month: somarMes(m, -2), last_month: null }), x({ title: 'Internet', category: 'Casa', amount: 119.9, due_day: 30, remind_days: 1, first_month: somarMes(m, -2), last_month: null })],
+    fin_incomes: [x({ title: 'Salário', category: 'Salário', amount: 5200, due_day: 5, match: 'salario' }), x({ title: 'Aluguel da garagem', category: 'Extra', amount: 300, due_day: 28, match: 'garagem', shared: false })],
     fin_limits: [x({ category: 'Mercado', amount: 1200 }), x({ category: 'Lazer', amount: 250 })],
     fin_entries: [L('entrada', 'Salário', 'Salário', 5200, 5), L('entrada', 'Salário', 'Salário', 3100, 6, { owner_id: 'p2', shared: false }), L('gasto', 'Mercado do mês', 'Mercado', 640.35, 7), L('gasto', 'Feira', 'Mercado', 86.5, 14, { owner_id: 'p2' }),
       L('gasto', 'Luz', 'Casa', 204.77, 9, { bill_id: luz.id }), L('gasto', 'Pizza', 'Lazer', 98, 12, { card_id: nubo.id }), L('gasto', 'Cinema', 'Lazer', 180, 13), L('gasto', 'Presente surpresa', 'Outros', 150, 11, { shared: false, card_id: meu.id }), L('guardar', 'Viagem de férias', 'Economia', 400, 8, { saving_id: viagem.id }),

@@ -12,3 +12,4 @@
 .atualizar{margin:0 0 14px}.atualizar small{display:block;font-weight:400}
 .mais-opcoes{flex:none;width:44px;padding:0;font-weight:700}.categorias{margin:12px 0}.categorias button{padding:8px 14px}.pergunta{margin:10px 0}
 .ocultos{margin-top:12px}.ocultos summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+nav .mais{margin:0 4px}@media(max-width:360px){nav button{font-size:.68rem}}

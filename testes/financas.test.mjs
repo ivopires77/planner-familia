@@ -93,3 +93,20 @@ test('conta tirada do resumo: gastos saem, entradas ficam', () => {
   const o = resumo({ ...d, lancamentos: d.lancamentos.map(x => x.id === '2' ? { ...x, hidden: true } : x) }, m, 'tudo')
   assert.deepEqual([o.gastou, o.oculto, o.escondidos.length], [500, 3000, 1])
 })
+test('entrada prevista conta até a de verdade chegar', () => {
+  const m = '2027-01-01', p = (o = {}) => ({ id: 'p', owner_id: 'a', title: 'Salário', category: 'Salário', amount: 1000, due_day: 31, match: 'salario', shared: false, ...o }), e = (o = {}) => ({ id: 'e', owner_id: 'a', kind: 'entrada', title: 'Meu pagamento', category: 'Salário', amount: 995, month: m, shared: false, ...o })
+  const d = (o = {}) => ({ cartoes: [], faturas: [], contas: [], lancamentos: [], banco: [], previsoes: [p()], ...o }), v = (x, mes = m, agora = '2026-12-01') => { const r = resumo(x, mes, 'tudo', agora); return [r.entrou, r.previsto, r.sobrou] }
+  assert.deepEqual(v(d()), [0, 100000, 100000])
+  assert.deepEqual(resumo(d(), '2027-02-01', 'tudo', m).previstas[0].dia, '2027-02-28')
+  assert.deepEqual(v(d({ lancamentos: [e()], banco: [{ entry_id: 'e', title: 'RECEBIMENTO SALARIO' }] })), [99500, 0, 99500]) // reconhece pelo nome do banco
+  assert.deepEqual(v(d({ lancamentos: [e({ title: 'Salário', amount: 400 })] })), [40000, 60000, 100000])
+  assert.deepEqual(v(d({ lancamentos: [e({ title: '13 salário', extra: true })] })), [99500, 100000, 199500])
+  assert.deepEqual(v(d({ lancamentos: [e({ title: 'Salário', owner_id: 'b' })] })), [99500, 100000, 199500])
+  assert.deepEqual(v(d(), '2026-11-01'), [0, 0, 0]) // mês que já passou não tem previsão
+})
+test('entrada prevista: particular só o dono vê', async () => {
+  await como(A, `insert into fin_incomes(title,category,amount,due_day,match,shared) values('Salário','Salário',10,5,'salario',false),('Aluguel','Extra',10,5,'aluguel',true)`)
+  assert.deepEqual([(await como(A, 'select * from fin_incomes')).length, (await como(B, 'select * from fin_incomes')).length], [2, 1])
+  await assert.rejects(como(null, 'select * from fin_incomes'), /permission denied/)
+  await assert.rejects(como(A, `insert into fin_incomes(title,category,amount,due_day,match) values('x','Extra',1,5,'A b')`), /check constraint/)
+})
