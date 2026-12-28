@@ -78,7 +78,7 @@ function demonstracao() {
     } },
     marcar: async (ids, o) => { for (const k of b.fin_bank) if (ids.includes(k.id)) Object.assign(k, o) },
     ocultar: async (id, l) => { ocultos = l },
-    banco: async ({ acao } = {}) => { if (acao) ligou = acao === 'ligar'; return { conectado: acao !== 'desligar', novas: 0 } },
+    banco: async ({ acao } = {}) => { if (acao && acao !== 'adicionar') ligou = acao === 'ligar'; return { conectado: acao !== 'desligar', novas: 0 } },
     sincronizar: async () => ({}),
   }
 }

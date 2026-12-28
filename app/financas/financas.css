@@ -9,3 +9,4 @@
 .regra:not(:has([name=sempre]:checked))>div{display:none}
 .passos{list-style:decimal;padding-left:22px;margin:0 0 14px;font-size:.92rem;line-height:1.5}.passos li{margin-bottom:6px}
 .passos a{color:var(--forte)}.passos{margin-top:10px}
+.atualizar{margin:0 0 14px}.atualizar small{display:block;font-weight:400}

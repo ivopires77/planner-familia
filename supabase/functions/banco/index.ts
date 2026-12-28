@@ -12,13 +12,14 @@ class Aviso extends Error {}
 
 type Chaves = { client_id: string, client_secret: string, items: string[] }
 async function chavesDe(dono: any): Promise<Chaves> {
+  const juntar = (l: string[]) => [...new Set([...l, ...(dono.extra_items ?? [])])]
   if (!dono.slot) {
     const k = ok(await db.from('fin_bank_keys').select('client_id, client_secret, items').eq('user_id', dono.user_id).maybeSingle())
     if (!k) throw new Aviso('Não achei as chaves deste banco. Ligue de novo em Ajustes.')
-    return k
+    return { ...k, items: juntar(k.items) }
   }
   const p = dono.slot === 1 ? 'PLUGGY_' : 'PLUGGY2_'
-  return { client_id: env(p + 'CLIENT_ID'), client_secret: env(p + 'CLIENT_SECRET'), items: lerItens(env(p + 'ITEM_ID')) }
+  return { client_id: env(p + 'CLIENT_ID'), client_secret: env(p + 'CLIENT_SECRET'), items: juntar(lerItens(env(p + 'ITEM_ID'))) }
 }
 async function entrar(k: Chaves) {
   const a = await fetch(API + '/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: k.client_id, clientSecret: k.client_secret }) })
@@ -76,7 +77,16 @@ Deno.serve(async req => {
       if ('erro' in k) throw new Aviso(k.erro as string)
       await conferir(k as Chaves)
       ok(await db.from('fin_bank_keys').upsert({ user_id: user.id, ...k }))
-      dono = ok(await db.from('fin_bank_owners').upsert({ user_id: user.id, slot: null }).select().single())
+      dono = ok(await db.from('fin_bank_owners').upsert({ user_id: user.id, slot: null, extra_items: [] }).select().single())
+    }
+    if (acao === 'adicionar') {
+      if (!dono) throw new Aviso('Ligue o seu banco primeiro, em Ajustes.')
+      const atual = await chavesDe(dono), k = lerChaves({ ...atual, itens: b.itens })
+      if ('erro' in k) throw new Aviso(k.erro as string)
+      const novos = k.items!.filter(i => !atual.items.includes(i))
+      if (!novos.length) throw new Aviso('Este Item ID já está ligado.')
+      await conferir({ ...atual, items: novos })
+      dono = ok(await db.from('fin_bank_owners').update({ extra_items: [...(dono.extra_items ?? []), ...novos] }).eq('user_id', user.id).select().single())
     }
     if (!dono) return json({ conectado: false })
     const recebidas = await ler(await chavesDe(dono), dono.since), guardadas: any[] = []

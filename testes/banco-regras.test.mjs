@@ -70,3 +70,16 @@ test('banco: mês escolhido, eventual e regras só do dono', async () => {
   await assert.rejects(como(A, `insert into fin_rules(kind,match,category) values('gasto','A B','Casa')`), /check constraint/)
   await assert.rejects(como(A, `insert into fin_entries(kind,title,category,amount,date,month,extra) values('gasto','x','Casa',1,'2026-12-01','2026-12-01',true)`), /check constraint/)
 })
+
+test('parcelas futuras que o banco põe todas na próxima fatura são espalhadas', () => {
+  const p = (dia, n, meta) => ({ id: `${dia}-${n}`, accountId: 'k', description: 'PARCELAMENTO', amount: 10 + n, type: 'DEBIT', status: 'POSTED', date: `${dia}T03:00:00.000Z`, category: '', creditCardMetadata: { installmentNumber: n, totalInstallments: 4, ...meta } })
+  const faturas = [{ id: 'f', dueDate: '2026-12-07T03:00:00.000Z' }], prox = { billForecastDate: '2027-01-01' }
+  const ver = (l, f = faturas) => Object.fromEntries(traduzir({ tipo: 'CREDIT', transacoes: l, faturas: f }, '2026-12-01', '2026-12-27').map(x => [x.bank_id.slice(5), x.month.slice(0, 7)]))
+  // Duas compras com o mesmo nome, em pontos diferentes do parcelamento.
+  assert.deepEqual(ver([p('2026-11-07', 1, { billId: 'f' }), ...[4, 2, 3].map(n => p('2026-11-07', n, prox)), p('2026-10-07', 2, { billId: 'f' }), ...[3, 4].map(n => p('2026-10-07', n, prox))]),
+    { '11-07-1': '2026-12', '11-07-2': '2027-01', '11-07-3': '2027-02', '11-07-4': '2027-03', '10-07-2': '2026-12', '10-07-3': '2027-01', '10-07-4': '2027-02' })
+  // Já na fatura vencida, o banco cobrou tudo junto: fica como está. Na fatura aberta, espalha.
+  const juntas = [1, 2].map(n => p('2026-11-07', n, { billId: 'f' }))
+  assert.deepEqual(ver(juntas), { '11-07-1': '2026-12', '11-07-2': '2026-12' })
+  assert.deepEqual(ver(juntas, [{ id: 'f', dueDate: '2027-01-07T03:00:00.000Z' }]), { '11-07-1': '2027-01', '11-07-2': '2027-02' })
+})

@@ -62,9 +62,11 @@ function telaResumo() {
       ${r.eventual ? `<p>${rs(r.eventual)} do que entrou é eventual. Sem isso: <b>${rs(r.sobrou - r.eventual)}</b></p>` : ''}
       ${r.falta ? `<p>Ainda há ${rs(r.falta)} em contas a pagar. Depois delas: <b>${rs(r.sobrou - r.falta)}</b></p>` : ''}
       ${r.oculto ? `<p>${rs(r.oculto)} em gastos do banco estão fora desta conta. Para mudar, abra Ajustes.</p>` : ''}</section>
+    <button class="largo atualizar" data-a="atualizar">Atualizar${E.ligado?.synced_at ? `<small>${lidoEm(E.ligado.synced_at)}</small>` : ''}</button>
     <div class="duas"><section class="cartao"><h2>Lançamentos</h2>${l.length ? `<ul>${l.map(linhaLancamento).join('')}</ul>` : '<p class="vazio">Nada lançado neste mês. Toque no + para começar.</p>'}</section>
     ${r.categorias.length ? `<section class="cartao"><h2>Para onde foi</h2>${r.categorias.map(([c, v]) => medida(c, v, r.gastou, rs(v))).join('')}</section>` : ''}</div>`
 }
+const lidoEm = h => `Lido do banco ${new Date(h).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
 function avisoBanco() {
   const n = E.ligado ? grupos(E.banco).length : 0
   return n ? `<button class="principal largo conferir" data-a="aba" data-v="conferir">${n} ${n > 1 ? 'compras' : 'compra'} do banco para conferir</button>` : ''
@@ -76,7 +78,7 @@ function telaConferir() {
   const linha = x => { const s = sugestao(E, x), igual = parecido(E, x), mais = x.quantas - 1
     return `<li class="item"><button class="corpo" data-a="conferir" data-id="${x.id}"><b>${esc(s.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${x.account === 'cartao' ? 'Cartão' : 'Conta'}${x.source_name ? ` ${esc(x.source_name)}` : ''}${x.parts > 1 ? ` · ${x.part} de ${x.parts}` : ''} · ${esc(s.category)}${s.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}${mais ? ` · e mais ${mais} ${mais > 1 ? 'parcelas' : 'parcela'}` : ''}${igual ? '<br><span class="atraso">Talvez você já tenha lançado</span>' : ''}${x.reason === 'passagem' ? '<br><span class="atraso">Entrou e saiu o mesmo valor neste dia</span>' : ''}${semLoja(x) ? `<br>O banco não disse ${x.kind === 'entrada' ? 'de quem veio' : 'onde foi'}. Toque para escrever.` : ''}</small></button>
       <span class="valor ${x.kind === 'entrada' ? 'mais-dinheiro' : ''}">${x.kind === 'entrada' ? '+' : '−'} ${rs(cent(x.amount))}</span>${igual || semLoja(x) || x.reason === 'passagem' ? '' : `<button class="aceitar" data-a="aceitar" data-id="${x.id}" aria-label="Lançar ${esc(s.title)}">✓</button>`}</li>` }
-  return `${topo('Para conferir', h ? `Lido do banco ${new Date(h).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ainda não li o banco')}
+  return `${topo('Para conferir', h ? lidoEm(h) : 'Ainda não li o banco')}
     <section class="cartao"><p class="nota">Só você vê esta lista. Toque no ✓ para lançar como está, ou no nome para mudar a categoria e dividir com a casa.</p>${l.length ? `<ul>${l.map(linha).join('')}</ul>` : '<p class="vazio">Tudo conferido.</p>'}<button class="largo" data-a="ler-banco">Buscar no banco agora</button></section>
     ${desfeitos.length ? `<section class="cartao"><h2>Devolvidos depois de lançados</h2><p class="nota">O banco devolveu este dinheiro, mas o lançamento continua contando. Abra e apague se não foi pago.</p><ul>${desfeitos.map(x => linhaLancamento(E.lancamentos.find(e => e.id === x.entry_id))).join('')}</ul></section>` : ''}
     ${voltaram.length ? `<section class="cartao"><h2>Débitos que o banco devolveu</h2><p class="nota">O banco tentou cobrar e devolveu ${rs(soma(voltaram))}. Não conta como gasto, mas pode ser <b>parcela em atraso</b>. Aqui fica só a última tentativa de cada banco.</p><ul>${voltaram.map(foraDaConta).join('')}</ul></section>` : ''}
@@ -114,7 +116,7 @@ const fontesDoBanco = () => E.ligado ? [...new Map(E.banco.filter(x => x.source)
 const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join(' e ')))}
   <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-k="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>${seg('tema', 'modo', { claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }, tema.modo)}</section>
   <section class="cartao"><h2>Quem vê o quê</h2><p>Tudo o que você lança é só seu. Para dividir, marque <b>Da casa</b>: aí os dois veem e podem alterar.</p></section>
-  <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras ficam em Para conferir até você lançar.</p><button data-a="aba" data-v="conferir">Abrir Para conferir</button>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p><button class="principal largo" data-a="ligar-banco">Ligar meu banco</button>'}
+  <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras ficam em Para conferir até você lançar.</p><div class="acoes"><button data-a="aba" data-v="conferir">Abrir Para conferir</button><button data-a="mais-banco">Adicionar outro banco</button></div>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p><button class="principal largo" data-a="ligar-banco">Ligar meu banco</button>'}
     ${E.ligado && !E.ligado.slot ? '<div class="acoes"><button data-a="ligar-banco">Trocar chaves</button><button data-a="desligar-banco">Desligar banco</button></div><p class="nota">Desligar apaga as chaves e a lista Para conferir. O que você já lançou continua.</p>' : ''}</section>
   ${fontesDoBanco().length ? `<section class="cartao"><h2>O que entra no Resumo</h2><p class="nota">Desmarcado, os gastos lançados desta conta ou cartão saem do Resumo e do “Faltou no mês”. Nada é apagado, e eles continuam em Contas, Cartões e Planos.</p>${fontesDoBanco().map(([id, nome]) => `<label class="chave"><input type="checkbox" data-fonte="${esc(id)}" ${E.ligado.hidden?.includes(id) ? '' : 'checked'}><span>${esc(nome)}</span></label>`).join('')}</section>` : ''}
   ${E.regras.length ? `<section class="cartao"><h2>Regras por nome</h2><p class="nota">Valem para o que vem do banco. Para criar outra, abra uma compra em Para conferir.</p><ul>${E.regras.map(r => `<li class="item"><div class="corpo"><b>${esc(r.match)}</b><small>${r.kind === 'entrada' ? 'Entrada' : 'Gasto'} · ${esc(r.category)}${r.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}</small></div><button data-a="apagar" data-t="fin_rules" data-c="id" data-id="${r.id}">Apagar</button></li>`).join('')}</ul></section>` : ''}
@@ -168,6 +170,8 @@ const formularios = {
     ${campo('Client Secret', '<input name="client_secret" type="password" maxlength="200" autocomplete="new-password" required>')}
     ${campo('Item ID (se tiver mais de um, separe por vírgula)', '<textarea name="itens" rows="2" maxlength="1000" autocapitalize="off" spellcheck="false" required></textarea>')}
     <p class="nota">Só você vê as suas compras. As chaves ficam guardadas no servidor e o app nunca as mostra de novo. Nunca coloque aqui a senha do banco.</p>`),
+  maisBanco: () => abrir('Adicionar outro banco', 'mais-banco', `<ol class="passos"><li>Confira se o banco já está conectado em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a>.</li><li>Em <a href="https://dashboard.pluggy.ai" target="_blank" rel="noopener">dashboard.pluggy.ai</a>, abra a sua aplicação e toque em “Ir para Demo”.</li><li>Conecte o Meu Pluggy escolhendo este banco e, no menu de três pontos, toque em “Copiar Item ID”.</li></ol>
+    ${campo('Item ID', '<textarea name="itens" rows="2" maxlength="1000" autocapitalize="off" spellcheck="false" required></textarea>')}<p class="nota">Use a mesma aplicação da Pluggy que já está ligada aqui.</p>`),
   conta: x => abrir(x.id ? 'Editar conta' : 'Nova conta a pagar', 'conta', `${oculto(x)}${texto('Qual conta?', 'title', x.title, 'Luz, escola, aluguel…')}<div class="duplo">${valor('Valor aproximado', 'amount', x.amount)}${dias('Vence', 'due_day', x.due_day ?? 10)}</div>${categorias(GASTOS, x.category ?? 'Casa')}
     ${campo('Repete', `<select name="repete">${opcoes([['sempre', 'Todo mês'], ['uma', `Só em ${nomeMes(x.first_month ?? E.mes)}`], ...(x.id ? [['fim', `Até ${nomeMes(E.mes)} e depois para`]] : [])], x.last_month ? x.last_month === x.first_month ? 'uma' : 'fim' : 'sempre')}</select>`)}${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_bills', 'id', x.id]),
   cartao: x => abrir(x.id ? 'Editar cartão' : 'Novo cartão', 'cartao', `${oculto(x)}${texto('Nome do cartão', 'name', x.name, 'Um apelido')}<p class="nota">Use só um apelido. Nunca coloque o número do cartão.</p><div class="duplo">${dias('Fecha', 'closing_day', x.closing_day ?? 28)}${dias('Vence', 'due_day', x.due_day ?? 5)}</div>${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_cards', 'id', x.id]),
@@ -246,7 +250,12 @@ const acoes = {
     }
     janela.close(); await recarregar()
   },
+  atualizar: async b => {
+    b.disabled = true; b.textContent = E.ligado ? 'Lendo o banco…' : 'Atualizando…'
+    try { if (E.ligado) await lerBanco(true); else { await recarregar(); avisar('Tudo atualizado') } } finally { if (b.isConnected) desenhar() }
+  },
   'ler-banco': async b => { b.disabled = true; b.textContent = 'Lendo o banco…'; try { await lerBanco(true) } finally { if (b.isConnected) desenhar() } },
+  'mais-banco': () => formularios.maisBanco(),
   'ligar-banco': () => formularios.banco(),
   'desligar-banco': async b => {
     if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para desligar'; return }
@@ -276,6 +285,10 @@ const envios = {
     if (!r.conectado) throw new Error('Ligar o banco pelo app ainda não está ativo no servidor')
     janela.innerHTML = '' // não deixa as chaves na tela escondida
     avisar('Banco ligado. As compras estão em Para conferir.')
+  },
+  'mais-banco': async d => {
+    const r = await api.banco({ acao: 'adicionar', itens: d.itens })
+    avisar(r.novas ? `Banco adicionado: ${r.novas} ${r.novas > 1 ? 'novidades' : 'novidade'} para conferir` : 'Banco adicionado. Nada novo por enquanto.')
   },
   entrar: d => api.entrar(d.email, d.senha),
   lancamento: async (d, e) => {
