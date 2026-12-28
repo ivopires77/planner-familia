@@ -151,3 +151,23 @@ export function textoAviso(novas, hoje = new Date().toISOString().slice(0, 10)) 
   const linha = x => `${x.title}: ${x.kind === 'entrada' ? '+' : '−'} ${rs(x.amount)}${x.parts > 1 ? `, parcela ${x.part} de ${x.parts}` : ''}`
   return { title: l.length > 1 ? `${l.length} movimentações novas` : l[0].kind === 'entrada' ? 'Dinheiro entrou' : 'Gasto novo', body: [...l.slice(0, 3).map(linha), ...l.length > 3 ? [`e mais ${l.length - 3}`] : []].join('\n') }
 }
+
+// Mesmo nome com outro número ou acento é o mesmo lugar.
+export const letras = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')
+// Um item de orçamento por lugar, com a soma do mês. "aprendidas" traz o nome e a categoria que a pessoa já usa.
+export function montarOrcamento(linhas, { mes, inicio, fora = [], aprendidas = new Map() }) {
+  const g = new Map()
+  for (const x of linhas) {
+    // Fica de fora o que não é gasto de verdade e o que a pessoa tirou do Resumo.
+    if (x.kind !== 'gasto' || x.month !== mes || x.ignored || x.reason || fora.includes(x.source)) continue
+    const fim = x.parts > 1 ? somarMes(mes, x.parts - x.part) : null
+    if (fim && fim < inicio) continue // a última parcela já passou
+    const k = letras(x.title) + (fim ? '|' + x.purchase + fim : '')
+    g.has(k) ? g.get(k).l.push(x) : g.set(k, { fim, l: [x] })
+  }
+  return [...g.values()].map(({ fim, l }) => {
+    const a = aprendidas.get(letras(l[0].title)), cent = l.reduce((t, x) => t + Math.round(x.amount * 100), 0)
+    return { title: a?.title ?? l[0].title, category: a?.category ?? l[0].category, amount: cent / 100, first_month: inicio, last_month: fim, base_month: mes,
+      history: l.sort((a, b) => a.date.localeCompare(b.date)).map(x => ({ dia: x.date, nome: x.title, valor: x.amount })) }
+  }).sort((a, b) => b.amount - a.amount)
+}

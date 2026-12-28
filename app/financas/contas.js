@@ -76,6 +76,15 @@ export function planoDeDividas(d, quem) {
   return { lista, total: somar('total'), pago: somar('pago'), falta: somar('falta'), cheio: lista.reduce((t, x) => t + (x.quitada ? 0 : cent(x.full_amount)), 0), proxima: lista.find(x => !x.quitada) }
 }
 
+// Orçado e gasto lado a lado, por categoria. O gasto é o mesmo do Resumo.
+export function orcamento(d, m, quem, agora = m) {
+  const itens = (d.orcamentos ?? []).filter(x => visto(quem, x) && x.first_month <= m && (!x.last_month || m <= x.last_month)).sort((a, b) => cent(b.amount) - cent(a.amount) || a.title.localeCompare(b.title))
+  const r = resumo(d, m, quem, agora), gasto = new Map(r.categorias), nomes = [...new Set(itens.map(x => x.category))]
+  const categorias = nomes.map(c => { const l = itens.filter(x => x.category === c); return { nome: c, itens: l, orcado: soma(l), gasto: gasto.get(c) ?? 0 } }).sort((a, b) => b.orcado - a.orcado)
+  const orcado = soma(itens), entradas = r.entrou + r.previsto
+  return { itens, categorias, fora: r.categorias.filter(([c]) => !nomes.includes(c)), orcado, gastou: r.gastou, entradas, sobra: entradas - orcado }
+}
+
 // ---------- vindo do banco ----------
 // Uma linha por compra: as parcelas da mesma compra andam juntas.
 export function grupos(banco) {
@@ -143,6 +152,6 @@ export function duvidas(d) {
 }
 // Categorias em uso, para oferecer nas listas também as que a pessoa criou.
 export function criadas(d, kind) {
-  const l = kind === 'entrada' ? d.previsoes : [...d.contas, ...d.limites], usadas = [...d.lancamentos, ...d.regras].filter(x => x.kind === kind)
+  const l = kind === 'entrada' ? d.previsoes : [...d.contas, ...d.limites, ...(d.orcamentos ?? [])], usadas = [...d.lancamentos, ...d.regras].filter(x => x.kind === kind)
   return [...new Set([...l, ...usadas].map(x => x.category))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
 }
