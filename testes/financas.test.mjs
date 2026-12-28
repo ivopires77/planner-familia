@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, C, criarBanco } from './banco.mjs'
 import { planejar } from '../supabase/functions/agenda/nucleo.js'
-import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes } from '../app/financas/contas.js'
+import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas } from '../app/financas/contas.js'
 let como, fam
 const um = async (u, sql, p) => (await como(u, sql, p))[0]
 const lancar = (u, x) => um(u, `insert into fin_entries(${Object.keys(x)}) values(${Object.keys(x).map((_, i) => `$${i + 1}`)}) returning *`, Object.values(x))
@@ -109,4 +109,16 @@ test('entrada prevista: particular só o dono vê', async () => {
   assert.deepEqual([(await como(A, 'select * from fin_incomes')).length, (await como(B, 'select * from fin_incomes')).length], [2, 1])
   await assert.rejects(como(null, 'select * from fin_incomes'), /permission denied/)
   await assert.rejects(como(A, `insert into fin_incomes(title,category,amount,due_day,match) values('x','Extra',1,5,'A b')`), /check constraint/)
+})
+test('plano de dívidas: parcelas, valor a negociar e próxima', () => {
+  const x = (position, full_amount, settle_amount, parts = 1, paid_parts = 0) => ({ id: position, position, full_amount, settle_amount, parts, paid_parts, shared: false, created_at: '' })
+  const p = planoDeDividas({ dividas: [x(3, 1000, null), x(1, 100, 50, 1, 1), x(2, 90, 10, 3, 1)] }, 'tudo')
+  assert.deepEqual(p.lista.map(k => [k.id, k.pago, k.falta, k.proxima]), [[1, 5000, 0, 0], [2, 333, 667, 334], [3, 0, 100000, 100000]])
+  assert.deepEqual([p.total, p.pago, p.falta, p.cheio, p.proxima.id], [106000, 5333, 100667, 109000, 2])
+})
+test('dívida particular só o dono vê', async () => {
+  await como(A, `insert into fin_debts(title,full_amount) values('X',10)`)
+  assert.deepEqual([(await como(A, 'select * from fin_debts')).length, (await como(B, 'select * from fin_debts')).length], [1, 0])
+  await assert.rejects(como(null, 'select * from fin_debts'), /permission denied/)
+  await assert.rejects(como(A, 'update fin_debts set paid_parts = 2'), /check constraint/)
 })
