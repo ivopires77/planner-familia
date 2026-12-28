@@ -72,3 +72,5 @@ input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;max-wi
 .trabalho h2{color:var(--forte);font-size:1rem}.item.casa{--c:var(--forte)}.casa .barra{height:5px;margin:5px 0 2px}.mais-um{flex:none;width:52px;padding:0;color:var(--forte);font-weight:700}
 .botoes{display:flex;gap:8px}.botoes button{flex:1}.adiar{flex:none;padding:6px 9px;font-size:.82rem;color:var(--suave)}.geral p+p,.geral .barra+p{align-items:center}.geral button{border-color:color-mix(in srgb,var(--sobre) 45%,transparent);background:none;color:inherit;font-weight:600;font-size:.9rem}
 .barra-topo .seg button{padding:6px 10px}
+.campo{margin-top:12px;font-size:.88rem;color:var(--suave);min-width:0}.dia-escolhido{display:block;width:100%;min-height:46px;margin-top:4px;padding:9px 11px;border-radius:10px;background:var(--fundo);color:var(--tinta);font-size:16px;text-align:left}
+[data-calendario]{margin-top:4px}[data-calendario] .barra-topo{margin:6px 0 10px}[data-calendario] h3{margin:0;font-size:1.1rem}[data-calendario] h3::first-letter{text-transform:uppercase}[data-calendario] .grade button{min-height:52px}
