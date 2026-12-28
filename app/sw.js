@@ -10,3 +10,13 @@ self.addEventListener('fetch', e => {
     return r
   }).catch(() => caches.match(e.request).then(r => r || Response.error())))
 })
+self.addEventListener('push', e => {
+  let a = {}
+  try { a = e.data.json() } catch { /* aviso sem texto */ }
+  e.waitUntil(self.registration.showNotification(a.title || 'Finanças', { body: a.body || 'Há movimentação nova no banco.', icon: 'financas/icone-192.png' }))
+})
+self.addEventListener('notificationclick', e => {
+  e.notification.close()
+  const url = new URL('financas/', self.registration.scope).href
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => { const c = l.find(c => c.url.startsWith(url)); return c ? c.focus() : self.clients.openWindow(url) }))
+})

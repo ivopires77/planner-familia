@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, criarBanco } from './banco.mjs'
-import { traduzir, conciliar } from '../supabase/functions/banco/nucleo.js'
+import { traduzir, conciliar, textoAviso } from '../supabase/functions/banco/nucleo.js'
 import { planejar, duvidas, doMesmoNome } from '../app/financas/contas.js'
 const b = (id, title, o = {}) => ({ id, title, kind: 'gasto', category: 'Outros', account: 'conta', source: 'c', source_name: 'Conta', amount: 10, date: '2026-12-10', month: '2026-12-01', part: 1, parts: 1, purchase: null, ignored: false, entry_id: null, ...o })
 const e = (id, title, o = {}) => ({ id, title, kind: 'gasto', category: 'Outros', amount: 10, date: '2026-12-10', month: '2026-12-01', part: 1, parts: 1, group_id: null, bill_id: null, shared: false, ...o })
@@ -51,4 +51,18 @@ test('servidor: lança vários, pula o que já foi, e só o dono consegue', asyn
   assert.equal(await lancar(A), 0) // apagado fica ignorado
   await como(A, 'update fin_bank set answered = true')
   await assert.rejects(como(A, `update fin_bank set reason = null`), /permission denied/)
+})
+test('texto do aviso: junta parcelas, pula ignorado e antigo', () => {
+  const n = (title, o) => ({ title, kind: 'gasto', amount: 12.5, date: '2026-12-10', part: 1, parts: 1, purchase: null, ignored: false, ...o }), t = l => textoAviso(l, '2026-12-12')
+  assert.equal(t([n('A', { ignored: true }), n('B', { date: '2026-11-01' })]), null)
+  assert.match(t([n('PADARIA')]).body, /^PADARIA: − R\$\s12,50$/)
+  assert.equal(t([n('PIX', { kind: 'entrada' })]).title, 'Dinheiro entrou')
+  assert.deepEqual([1, 2, 3].map(i => n('SOFA', { part: i, parts: 3, purchase: 'p' })).length && t([1, 2, 3].map(i => n('SOFA', { part: i, parts: 3, purchase: 'p' }))).title, 'Gasto novo')
+  const v = t(['A', 'B', 'C', 'D', 'E'].map(x => n(x)))
+  assert.deepEqual([v.title, v.body.split('\n').at(-1)], ['5 movimentações novas', 'e mais 2'])
+})
+test('avisos: aparelhos e chaves são só do servidor', async () => {
+  for (const u of [A, B, null]) for (const q of ['select * from push_subs', 'select * from server_keys']) await assert.rejects(como(u, q), /permission denied/)
+  await assert.rejects(como.servidor(`insert into push_subs values ('https://exemplo.com/x','${A}','k','a')`), /check constraint/)
+  await como.servidor(`insert into push_subs values ('https://web.push.apple.com/x','${A}','k','a')`)
 })
