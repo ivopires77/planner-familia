@@ -16,3 +16,4 @@ nav .mais{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-botto
 .proxima{border:1px solid var(--forte);border-radius:var(--r);padding:12px;margin:12px 0}.proxima .nota{margin:6px 0}
 .orcada{border-bottom:1px solid var(--linha)}.orcada summary{cursor:pointer;list-style:none}.orcada summary::-webkit-details-marker{display:none}
 @media(max-width:360px){.saldo dl{gap:6px}.saldo dd{font-size:.8rem}}
+.parte{display:flex;justify-content:space-between;width:100%;min-height:44px;align-items:center}

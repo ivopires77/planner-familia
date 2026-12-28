@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from '../config.js'
 import { hoje } from '../datas.js'
 import { mesDe, somarMes } from './contas.js'
 const ok = ({ data, error }) => { if (error) throw error; return data }
-const TABELAS = { cartoes: 'fin_cards', contas: 'fin_bills', economias: 'fin_savings', limites: 'fin_limits', previsoes: 'fin_incomes', dividas: 'fin_debts', orcamentos: 'fin_budget', lancamentos: 'fin_entries' }
+const TABELAS = { cartoes: 'fin_cards', contas: 'fin_bills', economias: 'fin_savings', limites: 'fin_limits', previsoes: 'fin_incomes', dividas: 'fin_debts', orcamentos: 'fin_budget', parteDividas: 'fin_debt_share', lancamentos: 'fin_entries' }
 
 function real() {
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
@@ -65,6 +65,7 @@ function demonstracao() {
     fin_incomes: [x({ title: 'Salário', category: 'Salário', amount: 5200, due_day: 5, match: 'salario' }), x({ title: 'Aluguel da garagem', category: 'Extra', amount: 300, due_day: 28, match: 'garagem', shared: false })],
     fin_debts: [x({ title: 'Loja de móveis', position: 1, full_amount: 900, settle_amount: 600, parts: 3, paid_parts: 1, due_month: m, due_day: 20, how: '3 parcelas', status: 'Em dia', note: 'Pagar pelo aplicativo da loja.', shared: false }), x({ title: 'Banco antigo', position: 2, full_amount: 4000, settle_amount: null, parts: 1, paid_parts: 0, due_month: null, due_day: null, how: '', status: 'Sem oferta', note: '', shared: false })],
     fin_budget: [x({ title: 'Mercado do mês', category: 'Mercado', amount: 900, first_month: m, last_month: null, note: '', base_month: somarMes(m, -1), history: [{ dia: somarMes(m, -1).slice(0, 8) + '04', nome: 'MERCADO CENTRAL', valor: 520 }, { dia: somarMes(m, -1).slice(0, 8) + '18', nome: 'MERCADO CENTRAL', valor: 380 }], shared: false }), x({ title: 'Internet', category: 'Casa', amount: 119.9, first_month: m, last_month: null, note: '', base_month: null, history: [], shared: false }), x({ title: 'Sofá', category: 'Casa', amount: 150, first_month: m, last_month: somarMes(m, 1), note: '', base_month: null, history: [], shared: false })],
+    fin_debt_share: [x({ percent: 10, shared: false })],
     fin_limits: [x({ category: 'Mercado', amount: 1200 }), x({ category: 'Lazer', amount: 250 })],
     fin_entries: [L('entrada', 'Salário', 'Salário', 5200, 5), L('entrada', 'Salário', 'Salário', 3100, 6, { owner_id: 'p2', shared: false }), L('gasto', 'Mercado do mês', 'Mercado', 640.35, 7), L('gasto', 'Feira', 'Mercado', 86.5, 14, { owner_id: 'p2' }),
       L('gasto', 'Luz', 'Casa', 204.77, 9, { bill_id: luz.id }), L('gasto', 'Pizza', 'Lazer', 98, 12, { card_id: nubo.id }), L('gasto', 'Cinema', 'Lazer', 180, 13), L('gasto', 'Presente surpresa', 'Outros', 150, 11, { shared: false, card_id: meu.id }), L('guardar', 'Viagem de férias', 'Economia', 400, 8, { saving_id: viagem.id }),

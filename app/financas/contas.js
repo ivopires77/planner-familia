@@ -81,8 +81,16 @@ export function orcamento(d, m, quem, agora = m) {
   const itens = (d.orcamentos ?? []).filter(x => visto(quem, x) && x.first_month <= m && (!x.last_month || m <= x.last_month)).sort((a, b) => cent(b.amount) - cent(a.amount) || a.title.localeCompare(b.title))
   const r = resumo(d, m, quem, agora), gasto = new Map(r.categorias), nomes = [...new Set(itens.map(x => x.category))]
   const categorias = nomes.map(c => { const l = itens.filter(x => x.category === c); return { nome: c, itens: l, orcado: soma(l), gasto: gasto.get(c) ?? 0 } }).sort((a, b) => b.orcado - a.orcado)
-  const orcado = soma(itens), entradas = r.entrou + r.previsto
-  return { itens, categorias, fora: r.categorias.filter(([c]) => !nomes.includes(c)), orcado, gastou: r.gastou, entradas, sobra: entradas - orcado }
+  const entradas = r.entrou + r.previsto, parte = m >= agora && quem !== 'casa' ? Number(d.parteDividas?.[0]?.percent ?? 0) : 0
+  const dividas = { percentual: parte, valor: Math.round(entradas * parte / 100), destinos: [] }, orcado = soma(itens) + dividas.valor
+  // O dinheiro segue a ordem do plano. Dívida sem valor combinado ainda não recebe nada.
+  let resta = dividas.valor
+  for (const x of planoDeDividas(d, quem).lista) if (resta > 0 && !x.quitada && x.settle_amount != null) {
+    const valor = Math.min(resta, x.proxima)
+    dividas.destinos.push({ ...x, valor }); resta -= valor
+  }
+  dividas.resto = resta
+  return { itens, categorias, fora: r.categorias.filter(([c]) => !nomes.includes(c)), dividas, orcado, gastou: r.gastou, entradas, sobra: entradas - orcado }
 }
 
 // ---------- vindo do banco ----------
