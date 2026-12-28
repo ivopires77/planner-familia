@@ -67,6 +67,15 @@ export function contasDoMes(d, m, quem = 'tudo') {
 export const usoDoLimite = (d, l, m) => soma(d.lancamentos.filter(x => x.kind === 'gasto' && x.month === m && x.category === l.category && x.shared === l.shared && (l.shared || x.owner_id === l.owner_id)))
 export const guardado = (d, id) => soma(d.lancamentos.filter(x => x.saving_id === id))
 
+// Plano de dívidas, na ordem de pagamento. Sem valor combinado, vale o valor cheio.
+export function planoDeDividas(d, quem) {
+  const lista = (d.dividas ?? []).filter(x => visto(quem, x)).sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at)).map(x => {
+    const total = cent(x.settle_amount ?? x.full_amount), pago = Math.round(total * x.paid_parts / x.parts), quitada = x.paid_parts === x.parts
+    return { ...x, total, pago, quitada, falta: total - pago, proxima: quitada ? 0 : Math.round(total * (x.paid_parts + 1) / x.parts) - pago }
+  }), somar = k => lista.reduce((t, x) => t + x[k], 0)
+  return { lista, total: somar('total'), pago: somar('pago'), falta: somar('falta'), cheio: lista.reduce((t, x) => t + (x.quitada ? 0 : cent(x.full_amount)), 0), proxima: lista.find(x => !x.quitada) }
+}
+
 // ---------- vindo do banco ----------
 // Uma linha por compra: as parcelas da mesma compra andam juntas.
 export function grupos(banco) {
