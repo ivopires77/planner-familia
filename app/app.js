@@ -92,27 +92,30 @@ const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
 const filtro = (nome, ops) => `<div class="seg" role="group">${Object.entries(ops).map(([k, v]) => `<button data-a="filtro" data-c="${nome}" data-v="${k}" aria-pressed="${E[nome] === k}">${v}</button>`).join('')}</div>`
 
-function itensDoDia(d) {
+function itensDoDia(d, { ocupado, eventos } = { ocupado: E.ocupado, eventos: E.google.eventos }) {
   const passa = t => (E.esfera === 'tudo' || t.sphere === E.esfera) && (E.quem === 'todos' || !t.assignee_id || t.assignee_id === E.eu.id)
   return [...E.tarefas.filter(t => t.date === d && passa(t)).map(t => ({ h: t.start_time ?? '', x: linhaTarefa(t), n: t.title, c: cor(t.assignee_id), feita: t.done, tarefa: true })),
-    ...(E.quem === 'todos' && E.esfera === 'tudo' ? E.ocupado.filter(o => o.date === d).map(o => ({ h: o.start_time, n: 'Ocupado', c: cor(o.user_id), x: `<li class="item ocupado ${cor(o.user_id)}"><i></i><div><b>Ocupado</b><small>${hora(o)} · ${esc(pessoa(o.user_id))}</small></div></li>` })) : []),
-    ...(E.esfera === 'tudo' ? E.google.eventos.filter(g => noDia(g, d)).map(g => ({ h: g.dia_todo ? '' : horaLocal(g.inicio), n: g.titulo, c: 'google', x: `<li class="item google"><i></i><div><b>${esc(g.titulo)}</b><small>${g.dia_todo ? 'Dia todo' : horaLocal(g.inicio)} · Google Agenda, só você vê</small></div></li>` })) : [])]
+    ...(E.quem === 'todos' && E.esfera === 'tudo' ? ocupado.filter(o => o.date === d).map(o => ({ h: o.start_time, n: 'Ocupado', c: cor(o.user_id), x: `<li class="item ocupado ${cor(o.user_id)}"><i></i><div><b>Ocupado</b><small>${hora(o)} · ${esc(pessoa(o.user_id))}</small></div></li>` })) : []),
+    ...(E.esfera === 'tudo' ? eventos.filter(g => noDia(g, d)).map(g => ({ h: g.dia_todo ? '' : horaLocal(g.inicio), n: g.titulo, c: 'google', x: `<li class="item google"><i></i><div><b>${esc(g.titulo)}</b><small>${g.dia_todo ? 'Dia todo' : horaLocal(g.inicio)} · Google Agenda, só você vê</small></div></li>` })) : [])]
     .sort((x, y) => x.h.localeCompare(y.h))
+}
+const nomesDias = dias => `<div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div>`
+function celula({ d, itens }, { de, ate, acao, marcado, semana }) {
+  const limite = semana ? 12 : 3
+  return `<button type="button" data-a="${acao}" data-v="${d}" aria-pressed="${d === marcado}" class="${d === hoje() ? 'hoje' : ''} ${d < de || d > ate ? 'fora' : ''}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${itens.length ? `${itens.length} ${itens.length > 1 ? 'itens' : 'item'}` : 'livre'}"><b>${data(d).getDate()}</b>
+    ${itens.slice(0, limite).map(x => `<span class="${x.c} ${x.feita ? 'feita' : ''}">${semana && x.h ? `<i>${x.h.slice(0, 5)}</i> ` : ''}${esc(x.n)}</span>`).join('')}${itens.length > limite ? `<small>+${itens.length - limite}</small>` : ''}</button>`
 }
 function telaAgenda() {
   const { de, ate, dias } = periodo(E.visao, E.dia), h = hoje(), porDia = dias.map(d => ({ d, itens: itensDoDia(d) })), semana = E.visao === 'semana'
   const nomes = { dia: ['Dia anterior', 'Próximo dia'], semana: ['Semana anterior', 'Próxima semana'], mes: ['Mês anterior', 'Próximo mês'] }[E.visao]
   const tarefas = porDia.filter(x => x.d >= de && x.d <= ate).flatMap(x => x.itens).filter(x => x.tarefa)
   const titulo = semana ? `${fmt(de, { day: 'numeric', month: 'short' })} a ${fmt(ate, { day: 'numeric', month: 'short' })}` : fmt(E.dia, { month: 'long', year: 'numeric' })
-  const limite = semana ? 12 : 3
-  const celula = ({ d, itens }) => `<button data-a="escolher-dia" data-v="${d}" aria-pressed="${d === E.dia}" class="${d === h ? 'hoje' : ''} ${d < de || d > ate ? 'fora' : ''}" aria-label="${fmt(d, { day: 'numeric', month: 'long' })}, ${itens.length ? `${itens.length} ${itens.length > 1 ? 'itens' : 'item'}` : 'livre'}"><b>${data(d).getDate()}</b>
-    ${itens.slice(0, limite).map(x => `<span class="${x.c} ${x.feita ? 'feita' : ''}">${semana && x.h ? `<i>${x.h.slice(0, 5)}</i> ` : ''}${esc(x.n)}</span>`).join('')}${itens.length > limite ? `<small>+${itens.length - limite}</small>` : ''}</button>`
   const doDia = porDia.find(x => x.d === E.dia).itens
   return `${topo(titulo, tarefas.length ? `${tarefas.filter(t => t.feita).length} de ${tarefas.length} feitas` : 'Nada marcado', (E.esfera !== 'tudo') + (E.quem !== 'todos'))}
     <div class="barra-topo"><div class="seg" role="group" aria-label="Ver por">${Object.entries({ dia: 'Dia', semana: 'Semana', mes: 'Mês' }).map(([k, v]) => `<button data-a="visao" data-v="${k}" aria-pressed="${E.visao === k}">${v}</button>`).join('')}</div>
       <div class="setas"><button data-a="mover" data-v="-1" aria-label="${nomes[0]}">‹</button><button data-a="mover" data-v="0">Hoje</button><button data-a="mover" data-v="1" aria-label="${nomes[1]}">›</button></div></div>
     ${E.filtros ? `<div class="painel"><div><p>Tipo</p>${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div><div><p>De quem</p>${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div></div>` : ''}
-    <div class="agenda ${E.visao === 'dia' ? 'um' : ''}">${E.visao === 'dia' ? '' : `<div class="calendario ${semana ? 'sete' : ''}"><div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div><div class="grade">${porDia.map(celula).join('')}</div>
+    <div class="agenda ${E.visao === 'dia' ? 'um' : ''}">${E.visao === 'dia' ? '' : `<div class="calendario ${semana ? 'sete' : ''}">${nomesDias(dias)}<div class="grade">${porDia.map(x => celula(x, { de, ate, acao: 'escolher-dia', marcado: E.dia, semana })).join('')}</div>
       <div class="legenda">${E.pessoas.map(p => `<span class="${cor(p.user_id)}">${esc(p.name)}</span>`).join('')}<span class="p0">Os dois</span></div></div>`}
       <section class="dia"><h2><span>${E.dia === h ? 'Hoje, ' : ''}${fmt(E.dia, { weekday: 'long', day: 'numeric', month: 'long' })}</span><button data-a="nova-tarefa" data-v="${E.dia}">+ Tarefa</button></h2>
         ${doDia.length ? `<ul>${doDia.map(x => x.x).join('')}</ul>` : '<p class="vazio">Dia livre</p>'}</section></div>`
@@ -243,7 +246,7 @@ function telaFilhos() {
         ${f.notes ? `<p class="notas">${esc(f.notes)}</p>` : ''}
         <h3>Próximos compromissos</h3>${ts.length ? `<ul>${ts.map(t => linhaTarefa(t).replace('<small>', `<small>${fmt(t.date, { day: 'numeric', month: 'short' })} · `)).join('')}</ul>` : '<p class="vazio">Nada marcado</p>'}
         ${ms.length ? `<h3>Metas</h3><ul class="metas">${ms.map(cartaoMeta).join('')}</ul>` : ''}
-        <div class="acoes"><button data-a="nova-tarefa" data-v="${hoje()}" data-filho="${f.id}">+ Compromisso</button><button data-a="nova-meta" data-filho="${f.id}">+ Meta</button></div></section>`
+        <div class="acoes"><button data-a="nova-tarefa" data-filho="${f.id}">+ Compromisso</button><button data-a="nova-meta" data-filho="${f.id}">+ Meta</button></div></section>`
     }).join('')}
     <button class="principal largo" data-a="filho">Adicionar filho</button>`
 }
@@ -281,18 +284,42 @@ function telaFamilia() {
 // ---------- formulários ----------
 const op = (v, n, s) => `<option value="${esc(v)}" ${String(v) === String(s ?? '') ? 'selected' : ''}>${esc(n)}</option>`
 const campo = (n, html) => `<label>${n}${html}</label>`
-function abrir(titulo, form, corpo, { apagar, travado } = {}) {
+function abrir(titulo, form, corpo, { apagar, travado, fim = '' } = {}) {
   janela.innerHTML = `<form data-f="${form}"><h2>${titulo}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2>
     ${travado ? '<p class="nota">Só quem criou pode alterar este item.</p>' : ''}<fieldset ${travado ? 'disabled' : ''}>${corpo}
-    <p class="erro-form" role="alert" hidden></p>${travado ? '' : `<button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-id="${apagar[1]}">Apagar</button>` : ''}`}</fieldset></form>`
+    <p class="erro-form" role="alert" hidden></p>${travado ? '' : `<button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-id="${apagar[1]}">Apagar</button>` : ''}`}${fim}</fieldset></form>`
   if (!janela.open) janela.showModal()
   ajustarForm()
 }
+// Calendário do mês dentro da janela da tarefa: tocar no dia abre o resto do formulário.
+const diaPorExtenso = d => fmt(d, { weekday: 'short', day: 'numeric', month: 'long' })
+let escolha = null
+function abrirCalendario(ref) {
+  escolha = { ref, ocupado: E.ocupado, eventos: E.google.eventos }
+  $('[data-resto]', janela).hidden = true
+  irParaMes(ref)
+}
+function desenharCalendario() {
+  const { de, ate, dias } = periodo('mes', escolha.ref), marcado = $('[name=date]', janela).value, c = $('[data-calendario]', janela)
+  c.innerHTML = `<p class="nota">Toque no dia</p><div class="barra-topo"><h3 aria-live="polite">${fmt(escolha.ref, { month: 'long', year: 'numeric' })}</h3><div class="setas"><button type="button" data-a="mes-tarefa" data-v="-1" aria-label="Mês anterior">‹</button><button type="button" data-a="mes-tarefa" data-v="0">Hoje</button><button type="button" data-a="mes-tarefa" data-v="1" aria-label="Próximo mês">›</button></div></div>
+    ${nomesDias(dias)}<div class="grade">${dias.map(d => celula({ d, itens: itensDoDia(d, escolha) }, { de, ate, acao: 'dia-tarefa', marcado })).join('')}</div>`
+  c.hidden = false
+}
+function irParaMes(ref) {
+  const atual = escolha, { dias } = periodo('mes', ref), carregados = periodo(E.visao, E.dia).dias
+  atual.ref = ref
+  desenharCalendario()
+  if (carregados[0] <= dias[0] && carregados.at(-1) >= dias.at(-1)) { Object.assign(atual, { ocupado: E.ocupado, eventos: E.google.eventos }); return desenharCalendario() }
+  // As tarefas já estão na tela; horários ocupados e Google Agenda deste mês chegam em seguida.
+  const chegou = campos => { if (escolha !== atual || atual.ref !== ref) return; Object.assign(atual, campos); if (janela.open && !$('[data-calendario]', janela)?.hidden) desenharCalendario() }
+  api.ocupado(dias[0], dias.at(-1)).then(ocupado => chegou({ ocupado })).catch(console.warn)
+  api.agenda({ acao: 'eventos', de: data(dias[0]).toISOString(), ate: data(somar(dias.at(-1), 1)).toISOString() }).then(g => chegou({ eventos: g.eventos })).catch(console.warn)
+}
 function formTarefa(t) {
   const metas = E.metas.filter(m => !m.done || m.id === t.goal_id)
-  abrir(t.id ? 'Tarefa' : 'Nova tarefa', 'tarefa', `<input type="hidden" name="id" value="${esc(t.id)}">
+  abrir(t.id ? 'Tarefa' : 'Nova tarefa', 'tarefa', `<input type="hidden" name="id" value="${esc(t.id)}"><input type="hidden" name="date" value="${t.date ?? ''}"><div data-calendario hidden></div><div data-resto>
     ${campo('O que é?', `<input name="title" maxlength="200" value="${esc(t.title)}" required>`)}
-    <div class="duplo">${campo('Dia', `<input name="date" type="date" value="${t.date}" required>`)}${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', t.sphere)}${op('profissional', 'Profissional', t.sphere)}</select>`)}</div>
+    <div class="duplo"><div class="campo">Dia<button type="button" class="dia-escolhido" data-a="trocar-dia">${t.date ? diaPorExtenso(t.date) : ''}</button></div>${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', t.sphere)}${op('profissional', 'Profissional', t.sphere)}</select>`)}</div>
     <div class="duplo">${campo('Começa', `<input name="start_time" type="time" value="${t.start_time?.slice(0, 5) ?? ''}">`)}${campo('Termina (opcional)', `<input name="end_time" type="time" value="${t.end_time?.slice(0, 5) ?? ''}">`)}</div>
     <p class="erro-form" data-fim-errado hidden>O término precisa ser depois do início. Corrija ou apague o horário.</p>
     ${campo('Quem faz', `<select name="assignee_id">${op('', 'Os dois', t.assignee_id)}${E.pessoas.map(p => op(p.user_id, p.user_id === E.eu.id ? `${p.name} (eu)` : p.name, t.assignee_id)).join('')}</select>`)}
@@ -304,7 +331,8 @@ function formTarefa(t) {
     ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(t.notes)}</textarea>`)}
     ${!t.id || t.owner_id === E.eu.id ? `<label class="chave"><input type="checkbox" name="private" ${t.private ? 'checked' : ''}><span>Privado<small>Só você vê</small></span></label>
     <label class="chave" data-ocupado><input type="checkbox" name="show_busy" ${t.show_busy ? 'checked' : ''}><span>Mostrar como "Ocupado"<small>A outra pessoa vê só o horário</small></span></label>` : ''}`,
-    { apagar: t.id && ['tasks', t.id], travado: t.id && !podeTarefa(t) })
+    { apagar: t.id && ['tasks', t.id], travado: t.id && !podeTarefa(t), fim: '</div>' })
+  if (!t.date) abrirCalendario(E.aba === 'semana' ? E.dia : hoje())
 }
 function formMeta(m) {
   const meu = !m.id || m.owner_id === E.eu.id
@@ -359,7 +387,7 @@ function ajustarForm() {
     mostrar('[data-compra]', casa && e.kind.value === 'comprar' && !e.target_value.value)
   }
 }
-const novaTarefa = x => formTarefa({ title: '', date: hoje(), sphere: 'pessoal', assignee_id: E.eu.id, notes: '', ...x })
+const novaTarefa = x => formTarefa({ title: '', sphere: 'pessoal', assignee_id: E.eu.id, notes: '', ...x })
 
 // ---------- ações ----------
 const acoes = {
@@ -375,13 +403,21 @@ const acoes = {
   filtros: () => { E.filtros = !E.filtros; desenhar() },
   tema: b => { tema.mudar(b.dataset.c, b.dataset.v); desenhar() },
   criar: () => {
-    janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar"><button type="button" data-a="nova-tarefa" data-v="${E.aba === 'semana' ? E.dia : hoje()}">${icone('semana')}Tarefa ou compromisso</button>
+    janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar"><button type="button" data-a="nova-tarefa">${icone('semana')}Tarefa ou compromisso</button>
       <button type="button" data-a="nova-meta">${icone('metas')}Meta</button><button type="button" data-a="ir-lista">${icone('listas')}Item de compra</button></div></form>`
     janela.showModal()
   },
   'ir-lista': () => { janela.close(); E.aba = 'listas'; desenhar(); scrollTo(0, 0); $('.rapido input')?.focus() },
   ano: b => { E.ano += Number(b.dataset.v); desenhar() },
   'nova-tarefa': b => novaTarefa({ date: b.dataset.v, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', assignee_id: b.dataset.filho ? null : E.eu.id }),
+  'trocar-dia': () => abrirCalendario($('[name=date]', janela).value),
+  'mes-tarefa': b => { const v = b.dataset.v; irParaMes(v === '0' ? hoje() : mover('mes', escolha.ref, Number(v))); $(`[data-a="mes-tarefa"][data-v="${v}"]`, janela).focus({ preventScroll: true }) },
+  'dia-tarefa': b => {
+    const e = $('form', janela).elements, botao = $('[data-a="trocar-dia"]', janela)
+    e.date.value = b.dataset.v; botao.textContent = diaPorExtenso(b.dataset.v)
+    $('[data-calendario]', janela).hidden = true; $('[data-resto]', janela).hidden = false
+    janela.scrollTop = 0; (e.title.value ? botao : e.title).focus()
+  },
   tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),
   meta: b => formMeta(E.metas.find(m => m.id === b.dataset.id)),
   comodo: b => { E.comodo = b.dataset.v ?? null; desenhar(); scrollTo(0, 0) },
