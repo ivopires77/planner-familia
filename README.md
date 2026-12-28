@@ -20,7 +20,7 @@ Para ver a demonstração: `npm run dev` e abra http://localhost:4173. Ela usa d
 4. No Supabase, em Authentication, colocar esse endereço em Site URL e Redirect URLs.
 5. No Google Cloud, ativar a Google Calendar API, criar um cliente OAuth do tipo "Aplicativo da Web" e usar o mesmo endereço como URI de redirecionamento. Publicar o app OAuth: em modo de teste, o acesso vence em 7 dias.
 6. Publicar a função `agenda` com os segredos `APP_URL`, `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
-7. Publicar a função `banco`. Cada pessoa liga o próprio banco em Finanças, Ajustes, “Ligar meu banco”, com as chaves da conta dela na Pluggy. As chaves ficam na tabela `fin_bank_keys`, que o app não consegue ler. Como alternativa, as chaves podem ficar nos segredos `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e `PLUGGY_ITEM_ID` (ou `PLUGGY2_…`), com o `slot` 1 ou 2 em `fin_bank_owners`. Outros bancos da mesma pessoa entram por “Adicionar outro banco”.
+7. Publicar a função `banco`. Cada pessoa liga o próprio banco em Finanças, Ajustes, “Ligar meu banco”, com as chaves da conta dela em passport.pluggy.ai/acesso-api. As chaves ficam na tabela `fin_bank_keys`, que o app não consegue ler. Como alternativa, as chaves podem ficar nos segredos `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` e `PLUGGY_ITEM_ID` (ou `PLUGGY2_…`), com o `slot` 1 ou 2 em `fin_bank_owners`. Outros bancos da mesma pessoa entram por “Adicionar outro banco”.
 8. Depois que as duas pessoas criarem conta, desligar novos cadastros no Supabase.
 
 O site só é publicado se todos os testes passarem.
