@@ -156,10 +156,12 @@ export function textoAviso(novas, hoje = new Date().toISOString().slice(0, 10)) 
 export const letras = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')
 // Um item de orçamento por lugar, com a soma do mês. "aprendidas" traz o nome e a categoria que a pessoa já usa.
 export function montarOrcamento(linhas, { mes, inicio, fora = [], aprendidas = new Map() }) {
-  const g = new Map()
+  const g = new Map(), devolvidas = linhas.filter(x => x.kind === 'entrada' && x.account === 'cartao' && x.month === mes)
   for (const x of linhas) {
     // Fica de fora o que não é gasto de verdade e o que a pessoa tirou do Resumo.
-    if (x.kind !== 'gasto' || x.month !== mes || x.ignored || x.reason || fora.includes(x.source)) continue
+    if (x.kind !== 'gasto' || x.month !== mes || x.ignored || fora.includes(x.source)) continue
+    const volta = devolvidas.findIndex(e => e.source === x.source && e.title === x.title && e.amount === x.amount)
+    if (volta >= 0) { devolvidas.splice(volta, 1); continue } // compra devolvida na mesma fatura
     const fim = x.parts > 1 ? somarMes(mes, x.parts - x.part) : null
     if (fim && fim < inicio) continue // a última parcela já passou
     const k = letras(x.title) + (fim ? '|' + x.purchase + fim : '')
