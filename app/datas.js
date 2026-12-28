@@ -46,3 +46,16 @@ export function comodos(metas, ano) {
 // "Trocar as toalhas (2x na semana)" vira título e detalhe.
 export const partes = t => { const p = t.match(/^(.+?)\s*\((.+)\)$/); return p ? [p[1], p[2]] : [t, ''] }
 export const diasAte = (dia, ref = hoje()) => Math.round((data(dia) - data(ref)) / 864e5)
+// O prazo mais comum entre as metas pendentes, para uma meta adiada não mudar o prazo da casa toda.
+export function prazoGeral(metas) {
+  const n = new Map(), falta = metas.filter(m => m.due && !concluida(m))
+  for (const { due } of falta.length ? falta : metas.filter(m => m.due)) n.set(due, (n.get(due) ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null
+}
+// Metas de um período da semana ou do mês; no período de hoje entram também as que ficaram para trás.
+export function doPeriodo(metas, tipo, dia, ref = hoje()) {
+  const { de, ate } = periodo(tipo, dia), l = metas.filter(m => !m.room && m.horizon === tipo)
+  return { de, ate, itens: l.filter(m => m.due >= de && m.due <= ate), atrasadas: de <= ref && ref <= ate ? l.filter(m => m.due < de && !concluida(m)) : [] }
+}
+// Novo prazo sugerido: conta do prazo atual, ou de hoje se ele já passou.
+export const adiar = (due, passo, ref = hoje()) => mover(passo, due && due > ref ? due : ref, 1)

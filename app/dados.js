@@ -1,5 +1,5 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js'
-import { hoje, segunda, somar } from './datas.js'
+import { hoje, periodo, segunda, somar } from './datas.js'
 
 const ok = ({ data, error }) => { if (error) throw error; return data }
 
@@ -69,6 +69,7 @@ function real() {
       if (!r.length) throw new Error('Só o dono pode alterar este item')
       return r[0]
     },
+    salvarVarios: async (t, ids, campos) => ok(await sb.from(t).update(campos).in('id', ids).select('id')),
     salvarNome: async (name, id) => ok(await sb.from('profiles').update({ name }).eq('user_id', id).select()),
     inserirVarios: async (t, itens) => ok(await sb.from(t).insert(itens).select()),
     apagar: async (t, id) => {
@@ -97,9 +98,10 @@ function demonstracao() {
       M('m6', 'Ler uma história toda noite', 'filhos', { child_id: 'c1' }),
       M('m7', 'Festa surpresa', 'pessoal', { private: true }),
       K('k1', 'Banheiro', 'Trocar as toalhas (2x na semana)', 'organizar', { target_value: 10, current_value: 9, unit: 'vezes' }),
-      K('k2', 'Banheiro', 'Colocar um difusor', 'comprar', { done: true }), K('k3', 'Banheiro', 'Limpar o box', 'limpeza'),
+      K('k2', 'Banheiro', 'Colocar um difusor', 'comprar'), K('k3', 'Banheiro', 'Limpar o box', 'limpeza'),
       K('k4', 'Cozinha', 'Organizar os temperos', 'organizar'), K('k5', 'Cozinha', 'Limpar a geladeira', 'limpeza', { done: true }),
       K('k6', 'Sala de estar e jantar', 'Lavar a cortina', 'limpeza', { done: true }), K('k7', 'Quarto 2', 'Faxina', 'limpeza'),
+      M('s1', 'Caminhar três vezes', 'pessoal', { horizon: 'semana', due: somar(s, 6), target_value: 3, current_value: 1 }), M('s2', 'Marcar o dentista', 'familia', { horizon: 'semana', due: somar(s, -1) }), M('s3', 'Ler um livro', 'casal', { horizon: 'mes', due: periodo('mes', hoje()).ate }),
     ],
     tasks: [
       T('t1', 'Treino de corrida', 0, { assignee_id: 'p1', start_time: '06:30', end_time: '07:15', goal_id: 'm4', done: true }),
@@ -120,6 +122,15 @@ function demonstracao() {
     const l = b.lists.filter(x => visivel(x)), ids = l.map(x => x.id)
     return structuredClone({ listas: l, itens: b.list_items.filter(x => ids.includes(x.list_id)), compras: b.purchases.filter(x => ids.includes(x.list_id)) })
   }
+  // No app de verdade, quem liga a meta de compra ao item da lista é o banco.
+  const fechar = (i, done) => { const m = b.goals.find(x => x.id === i.goal_id); if (m) m.done = done }
+  const ligar = m => {
+    const i = b.list_items.find(x => x.goal_id === m.id), compra = m.room && m.kind === 'comprar' && !m.target_value
+    if (compra && !i && !m.done) b.list_items.push({ id: `n${n++}`, list_id: 'casa', title: m.title, quantity: m.room, in_cart: false, purchase_id: null, goal_id: m.id })
+    else if (!compra && i && !i.purchase_id) b.list_items = b.list_items.filter(x => x !== i)
+  }
+  b.lists.push({ id: 'casa', name: 'Itens para casa', owner_id: 'p1', private: false, home: true })
+  b.goals.forEach(ligar)
   const visivel = x => !x.private || x.owner_id === eu
   return {
     demo: true, sessao: async () => ({ id: eu }), aoMudar() {},
@@ -128,19 +139,20 @@ function demonstracao() {
     finalizar: async ({ lista, itens, loja, data, total, nota }) => {
       const id = `n${n++}`
       b.purchases.push({ id, list_id: lista, owner_id: eu, store: loja, date: data, total, receipt_path: nota.type === 'application/pdf' ? 'x.pdf' : 'x.jpg', url: URL.createObjectURL(nota) })
-      for (const i of b.list_items) if (itens.includes(i.id)) i.purchase_id = id
+      for (const i of b.list_items) if (itens.includes(i.id)) { i.purchase_id = id; fechar(i, true) }
     },
     verNota: async c => c.url,
-    apagarCompra: async c => { b.purchases = b.purchases.filter(x => x.id !== c.id); for (const i of b.list_items) if (i.purchase_id === c.id) i.purchase_id = null },
+    apagarCompra: async c => { b.purchases = b.purchases.filter(x => x.id !== c.id); for (const i of b.list_items) if (i.purchase_id === c.id) { i.purchase_id = null; fechar(i, false) } },
     carregar: async () => structuredClone({ ...await listas(), familia: b.familia, pessoas: b.pessoas, filhos: b.children, metas: b.goals.filter(visivel), tarefas: b.tasks.filter(visivel) }),
     ocupado: async (de, ate) => b.tasks.filter(t => t.private && t.show_busy && t.start_time && t.owner_id !== eu && t.date >= de && t.date <= ate)
       .map(({ owner_id, date, start_time, end_time }) => ({ user_id: owner_id, date, start_time, end_time })),
     salvar: async (t, item) => {
       const x = b[t].find(y => y.id === item.id)
-      if (x) return Object.assign(x, item)
+      if (x) { Object.assign(x, item); if (t === 'goals') ligar(x); return x }
       const novo = { owner_id: eu, done: false, current_value: 0, in_cart: false, purchase_id: null, ...item, id: `n${n++}` }
-      b[t].push(novo); return novo
+      b[t].push(novo); if (t === 'goals') ligar(novo); return novo
     },
+    salvarVarios: async (t, ids, campos) => b[t].filter(x => ids.includes(x.id)).map(x => Object.assign(x, campos)),
     salvarNome: async name => { b.pessoas.find(p => p.user_id === eu).name = name },
     inserirVarios: async (t, itens) => { for (const i of itens) b[t].push({ owner_id: eu, done: false, ...i, id: `n${n++}` }) },
     apagar: async (t, id) => {
