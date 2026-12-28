@@ -90,4 +90,6 @@ test('conta tirada do resumo: gastos saem, entradas ficam', () => {
   const r = resumo(d, m, 'tudo')
   assert.deepEqual([r.entrou, r.gastou, r.sobrou, r.oculto, r.lista.length, r.categorias[0][1]], [5000, 2500, 2500, 1000, 3, 2500])
   assert.equal(resumo({ ...d, ligado: { hidden: [] } }, m, 'tudo').gastou, 3500)
+  const o = resumo({ ...d, lancamentos: d.lancamentos.map(x => x.id === '2' ? { ...x, hidden: true } : x) }, m, 'tudo')
+  assert.deepEqual([o.gastou, o.oculto, o.escondidos.length], [500, 3000, 1])
 })
