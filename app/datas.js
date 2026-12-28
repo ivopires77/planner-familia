@@ -35,6 +35,13 @@ export function mover(visao, dia, n) {
   const d = data(dia), ultimo = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate()
   return iso(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), ultimo)))
 }
+// Dias de uma tarefa que se repete. No mês, conta sempre do primeiro dia, para o 31 não virar 28 depois de fevereiro.
+export function repeticoes(dia, cada, ate) {
+  const r = [dia], passo = { dia: i => somar(dia, i), semana: i => somar(dia, i * 7), mes: i => mover('mes', dia, i) }[cada]
+  for (let i = 1; passo && passo(i) <= ate; i++) r.push(passo(i))
+  return r
+}
+export const ateSugerido = (dia, cada) => mover('mes', dia, { dia: 3, semana: 6, mes: 12 }[cada])
 // ---------- metas da casa ----------
 export const concluida = m => m.done || (!!m.target_value && Number(m.current_value) >= Number(m.target_value))
 // Junta as metas por cômodo, na ordem em que foram criadas. O que já foi feito em anos anteriores sai da tela.

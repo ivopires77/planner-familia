@@ -5,11 +5,11 @@ const ok = ({ data, error }) => { if (error) throw error; return data }
 
 function real() {
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
-  const agenda = async corpo => {
-    const { data, error } = await sb.functions.invoke('agenda', { body: corpo })
+  const funcao = (nome, falha) => async corpo => {
+    const { data, error } = await sb.functions.invoke(nome, { body: corpo })
     if (error) {
       const j = await error.context?.json?.().catch(() => null)
-      throw new Error(j?.erro || 'Não consegui falar com o Google Agenda')
+      throw new Error(j?.erro || falha)
     }
     return data
   }
@@ -75,7 +75,10 @@ function real() {
     apagar: async (t, id) => {
       if (!ok(await sb.from(t).delete().eq('id', id).select('id')).length) throw new Error('Só o dono pode apagar este item')
     },
-    agenda,
+    // Só as que ainda não foram feitas mudam; as de dias anteriores ficam como estão.
+    salvarSerie: async (serie, depois, campos) => ok(await sb.from('tasks').update(campos).eq('series_id', serie).gt('date', depois).eq('done', false).select('id')),
+    apagarSerie: async (serie, desde) => ok(await sb.from('tasks').delete().eq('series_id', serie).gte('date', desde).select('id')),
+    agenda: funcao('agenda', 'Não consegui falar com o Google Agenda'), lembretes: funcao('lembretes', 'Não consegui mexer nos avisos. Tente de novo.'),
   }
 }
 
@@ -153,6 +156,9 @@ function demonstracao() {
       b[t].push(novo); if (t === 'goals') ligar(novo); return novo
     },
     salvarVarios: async (t, ids, campos) => b[t].filter(x => ids.includes(x.id)).map(x => Object.assign(x, campos)),
+    salvarSerie: async (serie, depois, campos) => b.tasks.filter(t => t.series_id === serie && t.date > depois && !t.done).map(t => Object.assign(t, campos)),
+    apagarSerie: async (serie, desde) => { b.tasks = b.tasks.filter(t => t.series_id !== serie || t.date < desde) },
+    lembretes: async () => { throw new Error('Os avisos só funcionam no planner publicado') },
     salvarNome: async name => { b.pessoas.find(p => p.user_id === eu).name = name },
     inserirVarios: async (t, itens) => { for (const i of itens) b[t].push({ owner_id: eu, done: false, ...i, id: `n${n++}` }) },
     apagar: async (t, id) => {

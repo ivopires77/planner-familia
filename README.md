@@ -6,6 +6,7 @@ Metas e planner semanal para um casal, feito para o iPhone. Cada um tem seu logi
 - `supabase/migrations/`: tabelas e regras de privacidade
 - Listas de compras e manutenções só finalizam com a nota fiscal, guardada em um espaço privado (`notas`)
 - `supabase/functions/agenda/`: ligação com o Google Agenda
+- `supabase/functions/lembretes/`: avisos no celular antes de cada atividade e, às 21h, do que ficou sem fazer
 - `app/financas/`: Finanças da casa, com o mesmo login
 - `supabase/functions/banco/`: leitura das compras do banco pela Pluggy (só leitura)
 - `testes/`: `npm install` e depois `npm test`

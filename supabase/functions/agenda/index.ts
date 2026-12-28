@@ -37,7 +37,9 @@ async function sincronizar(c: any, familia: string) {
     const r: any[] = []
     for (let i = 0; ; i += 1000) { const p = ok(await q().range(i, i + 999)); r.push(...p); if (p.length < 1000) return r }
   }
-  const tarefas = await paginas(() => db.from('tasks').select('*').eq('household_id', familia).gte('date', desde).order('id'))
+  // Quem ligou os lembretes do Planner já é avisado por ele; o Google não avisa de novo.
+  const temLembrete = !!ok(await db.from('planner_subs').select('endpoint').eq('user_id', c.user_id).limit(1)).length
+  const tarefas = (await paginas(() => db.from('tasks').select('*').eq('household_id', familia).gte('date', desde).order('id'))).map(t => temLembrete ? { ...t, remind_min: null } : t)
   // Vencimentos do app de finanças, até três meses à frente.
   tarefas.push(...ok(await db.rpc('fin_due', { family: familia, from_date: desde, to_date: new Date(Date.now() + 92 * 864e5).toISOString().slice(0, 10) })))
   const vinculos = await paginas(() => db.from('calendar_links').select('*').eq('user_id', c.user_id).gte('date', desde).order('task_id'))
