@@ -11,7 +11,7 @@ const nomeMes = (m, o = { month: 'long' }) => fmt(m, o)
 const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['Roxo', '#6b45b0'], rosa: ['Rosa', '#ad376c'], ambar: ['Âmbar', '#d9962b'] }
 const GASTOS = ['Mercado', 'Casa', 'Filhos', 'Escola', 'Saúde', 'Transporte', 'Lazer', 'Roupas', 'Outros'], ENTRADAS = ['Salário', 'Extra', 'Outros']
 const tema = window.tema, app = $('#app'), janela = $('#janela')
-const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], dividas: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set() }
+const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', avisos: false, pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], dividas: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set() }
 
 let relogio
 function avisar(m, erro) {
@@ -171,6 +171,10 @@ function telaPlanos() {
       return `<button class="corpo meta" data-a="editar" data-t="economia" data-id="${s.id}">${medida(s.title, Math.min(g, v), v, `${rs(g)} de ${rs(v)}`)}<small>${g >= v ? 'Meta alcançada' : `Faltam ${rs(v - g)}`}${s.deadline ? ` · até ${fmt(s.deadline, { month: 'short', year: 'numeric' })}` : ''} · ${dono(s)}</small></button><div class="acoes"><button data-a="nova" data-v="guardar" data-id="${s.id}">Guardar</button><button data-a="nova" data-v="retirar" data-id="${s.id}">Retirar</button></div>` }).join('') || '<p class="vazio">Junte para uma viagem, uma reserva ou a casa.</p>'}
       <button class="largo" data-a="nova" data-v="economia">+ Meta de economia</button></section></div>`
 }
+const podeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+const cartaoAvisos = () => !E.ligado ? '' : `<section class="cartao"><h2>Avisos de movimentação</h2>${E.avisos ? '<p>Ligados neste aparelho. O app procura novidades de hora em hora, das 7h às 23h. Os bancos costumam mandar os dados à Pluggy uma vez por dia, então o aviso não chega na hora da compra.</p><button class="largo" data-a="parar-avisos">Desligar neste aparelho</button>'
+  : podeAvisar() ? '<p>Receba um aviso neste aparelho quando o banco mostrar movimentação nova. O aviso mostra o nome e o valor.</p><button class="principal largo" data-a="avisos">Ligar avisos</button>'
+  : '<p>No iPhone, os avisos só funcionam com o app na Tela de Início. No Safari, toque em Compartilhar e em “Adicionar à Tela de Início”. Depois abra o Finanças pelo ícone e volte aqui.</p>'}</section>`
 const fontesDoBanco = () => E.ligado ? [...new Map(E.banco.filter(x => x.source).map(x => [x.source, `${x.source_name ?? 'Sem nome'} (${x.account === 'cartao' ? 'cartão' : 'conta'})`]))] : []
 const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join(' e ')))}
   <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-k="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>${seg('tema', 'modo', { claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }, tema.modo)}</section>
@@ -179,6 +183,7 @@ const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join
     ${E.ligado && !E.ligado.slot ? '<div class="acoes"><button data-a="ligar-banco">Trocar chaves</button><button data-a="desligar-banco">Desligar banco</button></div><p class="nota">Desligar apaga as chaves e a lista vinda do banco. O que você já lançou continua.</p>' : ''}</section>
   ${fontesDoBanco().length ? `<section class="cartao"><h2>O que entra no Resumo</h2><p class="nota">Desmarcado, os gastos lançados desta conta ou cartão saem do Resumo e do “Faltou no mês”. Nada é apagado, e eles continuam em Contas, Cartões e Planos.</p>${fontesDoBanco().map(([id, nome]) => `<label class="chave"><input type="checkbox" data-fonte="${esc(id)}" ${E.ligado.hidden?.includes(id) ? '' : 'checked'}><span>${esc(nome)}</span></label>`).join('')}</section>` : ''}
   ${E.regras.length ? `<section class="cartao"><h2>Regras por nome</h2><p class="nota">Valem para o que vem do banco.</p><ul>${E.regras.map(r => `<li class="item"><div class="corpo"><b>${esc(r.match)}</b><small>${r.kind === 'entrada' ? 'Entrada' : 'Gasto'} · ${esc(r.category)}${r.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}</small></div><button data-a="apagar" data-t="fin_rules" data-c="id" data-id="${r.id}">Apagar</button></li>`).join('')}</ul></section>` : ''}
+  ${cartaoAvisos()}
   <section class="cartao"><h2>Avisos de vencimento</h2><p>Chegam pelo Google Agenda, às 9h. Cada um precisa ter conectado a própria agenda no planner.</p><a class="botao" href="../">Abrir o planner</a></section>
   <button class="perigo largo" data-a="sair">Sair da conta</button>`
 const telaEntrar = () => { app.innerHTML = `<main class="entrada"><img class="logo" src="logo.svg" alt="" width="88" height="88"><h1>Finanças da casa</h1><p>Use o mesmo e-mail e senha do planner.</p><form data-f="entrar"><label>E-mail<input name="email" type="email" autocomplete="email" required></label><label>Senha<input name="senha" type="password" autocomplete="current-password" required></label><button class="principal">Entrar</button></form></main>` }
@@ -353,6 +358,24 @@ const acoes = {
     try { if (E.ligado) await lerBanco(true); else { await recarregar(); avisar('Tudo atualizado') } } finally { if (b.isConnected) desenhar() }
   },
   'ler-banco': async b => { b.disabled = true; b.textContent = 'Lendo o banco…'; try { await lerBanco(true) } finally { if (b.isConnected) desenhar() } },
+  avisos: async b => {
+    // O iPhone só mostra o pedido se ele vier direto do toque.
+    const deixou = await Notification.requestPermission()
+    if (deixou !== 'granted') throw new Error('Os avisos estão bloqueados. Libere nos Ajustes do celular, em Notificações, Finanças.')
+    b.disabled = true
+    try {
+      const { chave: k } = await api.banco({ acao: 'chave-aviso' }), reg = await navigator.serviceWorker.ready
+      const bytes = Uint8Array.from(atob(k.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))
+      const sub = await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes })
+      const r = await api.banco({ acao: 'ligar-aviso', sub: sub.toJSON() })
+      E.avisos = true; desenhar(); avisar(r.avisos ? 'Avisos ligados. Mandei um de teste.' : 'Avisos ligados, mas o teste não chegou.', !r.avisos)
+    } finally { b.disabled = false }
+  },
+  'parar-avisos': async () => {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+    if (sub) { await api.banco({ acao: 'desligar-aviso', endpoint: sub.endpoint }); await sub.unsubscribe() }
+    E.avisos = false; desenhar(); avisar('Avisos desligados neste aparelho')
+  },
   'mais-banco': () => formularios.maisBanco(),
   'ligar-banco': () => formularios.banco(),
   'desligar-banco': async b => {
@@ -475,6 +498,7 @@ async function entrou(u) {
   E.eu = u
   try { await recarregar() } catch (e) { E.eu = null; throw e }
   lerSeVelho()
+  if (podeAvisar() && !api.demo && Notification.permission === 'granted') navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { E.avisos = !!s; if (E.aba === 'ajustes') desenhar() }).catch(console.warn)
 }
 api.aoMudar((ev, u) => {
   if (ev === 'SIGNED_OUT') return location.reload()

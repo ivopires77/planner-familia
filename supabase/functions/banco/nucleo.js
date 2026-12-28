@@ -138,3 +138,16 @@ export function conciliar(guardadas, recebidas) {
   }
   return { novas, mudar, apagar: [...apagar, ...sumidas.filter(s => !s.entry_id).map(s => s.id)] }
 }
+
+// Texto do aviso no celular. Uma compra parcelada conta uma vez, e o que é antigo não vira novidade.
+export function textoAviso(novas, hoje = new Date().toISOString().slice(0, 10)) {
+  const vistas = new Set(), rs = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  const l = [...novas].sort((a, b) => b.date.localeCompare(a.date) || a.part - b.part).filter(x => {
+    if (x.ignored || (Date.parse(hoje) - Date.parse(x.date)) / 864e5 > 10 || vistas.has(x.purchase)) return false
+    if (x.purchase) vistas.add(x.purchase)
+    return true
+  })
+  if (!l.length) return null
+  const linha = x => `${x.title}: ${x.kind === 'entrada' ? '+' : '−'} ${rs(x.amount)}${x.parts > 1 ? `, parcela ${x.part} de ${x.parts}` : ''}`
+  return { title: l.length > 1 ? `${l.length} movimentações novas` : l[0].kind === 'entrada' ? 'Dinheiro entrou' : 'Gasto novo', body: [...l.slice(0, 3).map(linha), ...l.length > 3 ? [`e mais ${l.length - 3}`] : []].join('\n') }
+}

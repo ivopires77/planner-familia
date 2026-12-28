@@ -1,6 +1,7 @@
 // Lê as compras de cada pessoa na Pluggy. Só leitura: aqui não existe pagamento nem Pix.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0'
-import { traduzir, casar, conciliar, lerChaves, lerItens } from './nucleo.js'
+import { traduzir, casar, conciliar, lerChaves, lerItens, textoAviso } from './nucleo.js'
+import { novaChave, publica, pedido } from './aviso.js'
 
 const env = (n: string) => (Deno.env.get(n) ?? '').trim()
 const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
@@ -57,13 +58,76 @@ async function ler(k: Chaves, desde: string) {
   return casar(linhas).filter((x: any) => x.account === 'cartao' || x.date >= desde)
 }
 
+async function atualizar(dono: any) {
+  const quem = dono.user_id, recebidas = await ler(await chavesDe(dono), dono.since), guardadas: any[] = []
+  for (let i = 0; ; i += 1000) { const p = ok(await db.from('fin_bank').select('*').eq('owner_id', quem).order('id').range(i, i + 999)); guardadas.push(...p); if (p.length < 1000) break }
+  const { novas, mudar, apagar } = conciliar(guardadas, recebidas)
+  for (const { id, ...x } of mudar) ok(await db.from('fin_bank').update(x).eq('id', id).eq('owner_id', quem))
+  for (let i = 0; i < apagar.length; i += 100) ok(await db.from('fin_bank').delete().eq('owner_id', quem).is('entry_id', null).in('id', apagar.slice(i, i + 100)))
+  if (novas.length) ok(await db.from('fin_bank').upsert(novas.map((n: any) => ({ ...n, owner_id: quem })), { onConflict: 'owner_id,bank_id', ignoreDuplicates: true }))
+  ok(await db.from('fin_bank_owners').update({ synced_at: new Date().toISOString() }).eq('user_id', quem))
+  return novas
+}
+
+// ---------- avisos no celular ----------
+const guardado = async (name: string) => ok(await db.from('server_keys').select('value').eq('name', name).maybeSingle())?.value as string | undefined
+// A chave que assina os avisos nasce no servidor, na primeira vez, e nunca sai dele.
+async function chaveDeAviso() {
+  let v = await guardado('vapid')
+  if (!v) {
+    ok(await db.from('server_keys').upsert({ name: 'vapid', value: JSON.stringify(await novaChave()) }, { onConflict: 'name', ignoreDuplicates: true }))
+    v = await guardado('vapid')
+  }
+  return JSON.parse(v!)
+}
+async function avisar(quem: string, payload: any) {
+  const k = await chaveDeAviso()
+  let foram = 0
+  for (const s of ok(await db.from('push_subs').select('*').eq('user_id', quem))) {
+    try {
+      const r = await fetch(s.endpoint, await pedido(k, s, payload, 'https://ivopires77.github.io/planner-familia/') as RequestInit)
+      if (r.ok) foram++
+      else console.error('Aviso recusado', new URL(s.endpoint).hostname, r.status)
+      if (r.status === 404 || r.status === 410) ok(await db.from('push_subs').delete().eq('endpoint', s.endpoint)) // a pessoa desligou no aparelho
+    } catch (e) { console.error('aviso', (e as Error).message) }
+  }
+  return foram
+}
+// Chamado de hora em hora pelo relógio do banco, só para quem ligou os avisos.
+async function rodada() {
+  const quem = [...new Set(ok(await db.from('push_subs').select('user_id')).map((s: any) => s.user_id))]
+  if (!quem.length) return 0
+  let n = 0
+  for (const dono of ok(await db.from('fin_bank_owners').select('*').in('user_id', quem))) {
+    try {
+      const texto = textoAviso(await atualizar(dono))
+      if (texto) n += await avisar(dono.user_id, texto)
+    } catch (e) { console.error('rodada', (e as Error).message) }
+  }
+  return n
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {
+    const senha = req.headers.get('x-cron')
+    if (senha) return senha === await guardado('cron') ? json({ avisos: await rodada() }) : json({ erro: 'Não autorizado' }, 401)
     const { data: { user } } = await db.auth.getUser((req.headers.get('Authorization') ?? '').replace('Bearer ', ''))
     if (!user) return json({ erro: 'Entre na sua conta' }, 401)
     const { acao, ...b } = await req.json().catch(() => ({}))
     let dono = ok(await db.from('fin_bank_owners').select('*').eq('user_id', user.id).maybeSingle())
+    if (acao === 'chave-aviso') return json({ chave: publica(await chaveDeAviso()) })
+    if (acao === 'ligar-aviso') {
+      const { endpoint, keys } = b.sub ?? {}
+      if (!dono) throw new Aviso('Ligue o seu banco primeiro, em Ajustes.')
+      if (typeof endpoint !== 'string' || !keys?.p256dh || !keys?.auth) throw new Aviso('O celular não liberou os avisos. Tente de novo.')
+      ok(await db.from('push_subs').upsert({ endpoint, user_id: user.id, p256dh: String(keys.p256dh), auth: String(keys.auth) }))
+      return json({ avisos: await avisar(user.id, { title: 'Avisos ligados', body: 'Você vai saber aqui quando o banco mostrar movimentação nova.' }) })
+    }
+    if (acao === 'desligar-aviso') {
+      ok(await db.from('push_subs').delete().eq('user_id', user.id).eq('endpoint', String(b.endpoint ?? '')))
+      return json({ avisos: 0 })
+    }
     if (acao === 'ligar' || acao === 'desligar') {
       if (dono?.slot) throw new Aviso('As chaves deste banco ficam no Supabase. Mude por lá.')
       if (acao === 'desligar') {
@@ -89,13 +153,7 @@ Deno.serve(async req => {
       dono = ok(await db.from('fin_bank_owners').update({ extra_items: [...(dono.extra_items ?? []), ...novos] }).eq('user_id', user.id).select().single())
     }
     if (!dono) return json({ conectado: false })
-    const recebidas = await ler(await chavesDe(dono), dono.since), guardadas: any[] = []
-    for (let i = 0; ; i += 1000) { const p = ok(await db.from('fin_bank').select('*').eq('owner_id', user.id).order('id').range(i, i + 999)); guardadas.push(...p); if (p.length < 1000) break }
-    const { novas, mudar, apagar } = conciliar(guardadas, recebidas)
-    for (const { id, ...x } of mudar) ok(await db.from('fin_bank').update(x).eq('id', id).eq('owner_id', user.id))
-    for (let i = 0; i < apagar.length; i += 100) ok(await db.from('fin_bank').delete().eq('owner_id', user.id).is('entry_id', null).in('id', apagar.slice(i, i + 100)))
-    if (novas.length) ok(await db.from('fin_bank').upsert(novas.map((n: any) => ({ ...n, owner_id: user.id })), { onConflict: 'owner_id,bank_id', ignoreDuplicates: true }))
-    ok(await db.from('fin_bank_owners').update({ synced_at: new Date().toISOString() }).eq('user_id', user.id))
+    const novas = await atualizar(dono)
     return json({ conectado: true, novas: novas.filter((n: any) => !n.ignored).length })
   } catch (e) {
     if (e instanceof Aviso) return json({ erro: e.message }, 400)
