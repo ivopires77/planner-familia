@@ -1,6 +1,6 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
-import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, planoDeDividas, doMesmoNome, duvidas, semLoja, pedaco, chave, jaLancados } from './contas.js'
+import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, planoDeDividas, doMesmoNome, duvidas, criadas, semLoja, pedaco, chave, jaLancados } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -10,6 +10,8 @@ const paraCampo = v => (cent(v) / 100).toLocaleString('pt-BR', { minimumFraction
 const nomeMes = (m, o = { month: 'long' }) => fmt(m, o)
 const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['Roxo', '#6b45b0'], rosa: ['Rosa', '#ad376c'], ambar: ['Âmbar', '#d9962b'] }
 const GASTOS = ['Mercado', 'Casa', 'Filhos', 'Escola', 'Saúde', 'Transporte', 'Lazer', 'Roupas', 'Outros'], ENTRADAS = ['Salário', 'Extra', 'Outros']
+// As categorias criadas pela pessoa são as que já estão em uso em algum lugar.
+const categoriasDe = kind => { const base = kind === 'entrada' ? ENTRADAS : GASTOS; return [...base, ...criadas(E, kind).filter(c => !base.includes(c))] }
 const tema = window.tema, app = $('#app'), janela = $('#janela')
 const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', avisos: false, pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], dividas: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set() }
 
@@ -72,7 +74,7 @@ function desenhar() {
 function linhaLancamento(x, rapido) {
   const volta = x.kind === 'entrada' || x.amount < 0 // retirada da economia volta para o mês
   const detalhe = [fmt(x.date, { day: 'numeric', month: 'short' }), x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
-  return `<li class="item"><button class="corpo" data-a="editar" data-t="lancamento" data-id="${x.id}"><b>${esc(x.title)}</b><small>${detalhe} · ${dono(x)}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
+  return `<li class="item"><button class="corpo" data-a="${rapido && x.kind !== 'guardar' ? 'rapido' : 'editar'}" data-t="lancamento" data-id="${x.id}"><b>${esc(x.title)}</b><small>${detalhe} · ${dono(x)}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
 }
 const botaoLer = () => `<button class="largo atualizar" data-a="atualizar">Atualizar${E.ligado?.synced_at ? `<small>${lidoEm(E.ligado.synced_at)}</small>` : ''}</button>`
 const porCategoria = (l, kind, total) => l.map(([c, v]) => `<button class="corpo meta" data-a="detalhe" data-v="${kind}:${esc(c)}" aria-label="Ver lançamentos de ${esc(c)}">${medida(c, v, total, rs(v))}</button>`).join('')
@@ -100,7 +102,7 @@ function telaAnalitico() {
   const total = k => soma(l.filter(x => x.kind === k)), partes = Object.keys(tipos).filter(total).map(k => `${tipos[k]} ${rs(total(k))}`)
   return `${topo('Analítico', `${nomeMes(E.mes, { month: 'long', year: 'numeric' })}, lançamento por lançamento`)}${barraMes()}
     <section class="cartao">${campo('Mostrar', `<select data-filtro>${opcoes(ops.map(([k, n]) => [esc(k), n]), esc(E.filtro))}</select>`)}
-      <p class="nota">${l.length} ${l.length === 1 ? 'lançamento' : 'lançamentos'}${partes.length ? ` · ${partes.join(' · ')}` : ''}. Toque em ⋯ para trocar a categoria ou ocultar.</p>
+      <p class="nota">${l.length} ${l.length === 1 ? 'lançamento' : 'lançamentos'}${partes.length ? ` · ${partes.join(' · ')}` : ''}. Toque em um lançamento para trocar a categoria, ocultar ou editar.</p>
       ${l.length ? `<ul>${l.map(x => linhaLancamento(x, true)).join('')}</ul>` : '<p class="vazio">Nada lançado aqui. Toque no + para começar.</p>'}
       ${r.escondidos.length ? `<details class="ocultos"><summary>Ocultos (${r.escondidos.length})</summary><ul>${r.escondidos.map(x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${rs(cent(x.amount))}</small></div><button data-a="mostrar" data-id="${x.id}">Mostrar</button></li>`).join('')}</ul></details>` : ''}</section>`
 }
@@ -110,7 +112,7 @@ function avisoBanco() {
   const n = duvidas(E).length, c = grupos(E.banco).length, frase = [n && `${n} ${n > 1 ? 'dúvidas' : 'dúvida'} de categoria`, c && `${c} ${c > 1 ? 'compras' : 'compra'} sem cartão`].filter(Boolean).join(' e ')
   return frase ? `<button class="largo conferir" data-a="aba" data-v="conferir">Responder ${frase}</button>` : ''
 }
-const botoesCategoria = (x, extra = '') => `<div class="cores categorias" role="group" aria-label="Categoria">${(x.kind === 'entrada' ? ENTRADAS : GASTOS).map(c => `<button type="button" data-a="categoria" data-id="${x.id}" data-v="${c}" ${extra}>${c}</button>`).join('')}</div>`
+const botoesCategoria = (x, extra = '') => `<div class="cores categorias" role="group" aria-label="Categoria">${categoriasDe(x.kind).map(c => `<button type="button" data-a="categoria" data-id="${x.id}" data-v="${esc(c)}" ${extra}>${esc(c)}</button>`).join('')}<button type="button" data-a="nova-categoria" data-id="${x.id}" ${extra}>+ Nova categoria</button></div>`
 function telaPergunta() {
   const todas = duvidas(E), l = todas.filter(q => !E.puladas.has(q.chave)), q = l[0]
   if (!q) return todas.length ? `<section class="cartao"><p>Você pulou ${todas.length} ${todas.length > 1 ? 'perguntas' : 'pergunta'}. Elas estão no Resumo como Outros.</p><button class="largo" data-a="rever">Ver de novo</button></section>` : ''
@@ -213,7 +215,7 @@ const formularios = {
     const novo = !x.id, gasto = x.kind === 'gasto', nome = { gasto: 'gasto', entrada: 'entrada', guardar: 'economia' }[x.kind], ligado = x.bill_id || x.saving_id, parcelado = x.parts > 1
     abrir(novo ? (gasto ? 'Novo gasto' : 'Nova entrada') : `Editar ${nome}`, 'lancamento', `${oculto(x)}<input type="hidden" name="kind" value="${x.kind}">${texto('O que é?', 'title', x.title)}
       ${parcelado ? `<p class="nota">Parcela ${x.part} de ${x.parts}, ${rs(cent(x.amount))}. Nome, categoria e divisão mudam em todas. Para mudar o valor, apague e lance de novo.</p>` : `<div class="duplo">${valor(x.amount < 0 ? 'Valor retirado' : 'Valor total', 'amount', x.amount && Math.abs(x.amount))}${campo('Dia', `<input type="date" name="date" value="${x.date ?? hoje()}" required>`)}</div>`}
-      ${x.saving_id ? '' : categorias(gasto ? GASTOS : ENTRADAS, x.category)}
+      ${x.saving_id ? '' : categorias(categoriasDe(x.kind), x.category)}
       ${gasto && !parcelado && !x.bill_id ? `${campo('Como pagou', `<select name="card_id">${opcoes([['', 'Pix, débito ou dinheiro'], ...E.cartoes.map(c => [c.id, c.name])], x.card_id)}</select>`)}
         <div data-cartao hidden>${novo ? `<div class="duplo">${campo('Parcelas', `<select name="parts">${opcoes(Array.from({ length: 48 }, (_, i) => [i + 1, i ? `${i + 1}x` : 'À vista']), 1)}</select>`)}<div data-parcelado>${campo('Começar da parcela', '<select name="de"></select>')}</div></div>` : ''}<p class="nota" data-dica></p></div>` : ''}
       ${!novo && !parcelado && !x.card_id && !ligado ? contaEm(x.date, desvioDe(x)) : ''}${x.kind === 'entrada' ? avulsa(x.extra) : ''}${casa(x, ligado)}`, x.id && (parcelado ? ['fin_entries', 'group_id', x.group_id, `Apagar as ${x.parts} parcelas`] : ['fin_entries', 'id', x.id]))
@@ -222,7 +224,7 @@ const formularios = {
     const s = sugestao(E, x), igual = parecido(E, x), cartao = cartaoDe(E, x)
     abrir('Conferir', 'conferir', `<input type="hidden" name="id" value="${x.id}"><p class="nota">${esc(x.title)} · ${fmt(x.date, { day: 'numeric', month: 'long' })} · ${rs(cent(x.amount))}${x.parts > 1 ? ` · parcela ${x.part} de ${x.parts}${x.quantas > 1 ? `, lança ${x.quantas} parcelas` : ''}` : ''}</p>
       ${igual ? `<p class="nota"><b>Parece com:</b> ${esc(igual.title)}, ${fmt(igual.date, { day: 'numeric', month: 'short' })}</p><button type="button" class="largo" data-a="e-o-mesmo" data-id="${x.id}" data-e="${igual.id}">É o mesmo, não lançar de novo</button>` : ''}
-      ${texto('O que é?', 'title', s.title)}${categorias(x.kind === 'gasto' ? GASTOS : ENTRADAS, s.category)}
+      ${texto('O que é?', 'title', s.title)}${categorias(categoriasDe(x.kind), s.category)}
       ${x.account === 'cartao' ? E.cartoes.length ? campo('Qual cartão', `<select name="card_id">${opcoes([...cartao ? [] : [['', 'Escolha']], ...E.cartoes.map(c => [c.id, c.name])], cartao)}</select>`) : '<p class="nota">Cadastre o cartão antes de lançar, para a compra entrar na fatura.</p>' : contaEm(x.date)}${x.kind === 'entrada' ? avulsa(s.extra) : ''}${casa(s)}
       <div class="regra"><label class="chave"><input type="checkbox" name="sempre"><span>Fazer sempre assim<small>As próximas com este nome já vêm com esta categoria e divisão.</small></span></label>
         <div>${campo('Quando o nome tiver', `<input name="trecho" maxlength="60" autocomplete="off" value="${esc(pedaco(x))}">`)}<label class="chave"><input type="checkbox" name="antigos"><span>Corrigir as já lançadas<small>Muda só a categoria do que veio do banco com este nome.</small></span></label></div></div>`)
@@ -236,17 +238,17 @@ const formularios = {
     <p class="nota">Só você vê as suas compras. As chaves ficam guardadas no servidor e o app nunca as mostra de novo. Nunca coloque aqui a senha do banco.</p>`),
   maisBanco: () => abrir('Adicionar outro banco', 'mais-banco', `<ol class="passos"><li>Confira se o banco já está conectado em <a href="https://meu.pluggy.ai" target="_blank" rel="noopener">meu.pluggy.ai</a>.</li><li>Em <a href="https://passport.pluggy.ai/acesso-api" target="_blank" rel="noopener">passport.pluggy.ai/acesso-api</a>, procure “Conexões na API” e copie o Item ID deste banco.</li></ol>
     ${campo('Item ID', '<textarea name="itens" rows="2" maxlength="1000" autocapitalize="off" spellcheck="false" required></textarea>')}<p class="nota">Use a mesma conta da Pluggy que já está ligada aqui.</p>`),
-  prevista: x => abrir(x.id ? 'Editar entrada de todo mês' : 'Entrada de todo mês', 'prevista', `${oculto(x)}<input type="hidden" name="match" value="${esc(x.match)}">${texto('O que é?', 'title', x.title, 'Salário, aluguel…')}<div class="duplo">${valor('Quanto costuma ser', 'amount', x.amount)}${dias('Costuma cair', 'due_day', x.due_day ?? 5)}</div>${categorias(ENTRADAS, x.category)}
+  prevista: x => abrir(x.id ? 'Editar entrada de todo mês' : 'Entrada de todo mês', 'prevista', `${oculto(x)}<input type="hidden" name="match" value="${esc(x.match)}">${texto('O que é?', 'title', x.title, 'Salário, aluguel…')}<div class="duplo">${valor('Quanto costuma ser', 'amount', x.amount)}${dias('Costuma cair', 'due_day', x.due_day ?? 5)}</div>${categorias(categoriasDe('entrada'), x.category)}
     <p class="nota">Aparece como previsto em cada mês, até o dinheiro chegar com este nome.</p>${casa(x, x.id)}`, x.id && ['fin_incomes', 'id', x.id, 'Apagar previsão']),
   divida: x => abrir(x.id ? 'Editar dívida' : 'Nova dívida', 'divida', `${oculto(x)}${texto('Com quem?', 'title', x.title)}<div class="duplo">${valor('Valor cheio', 'full_amount', x.full_amount)}${valor('Valor para quitar', 'settle_amount', x.settle_amount).replace(' required', '')}</div><p class="nota">Deixe o valor para quitar vazio enquanto não houver acordo.</p>
     <div class="duplo">${campo('Parcelas', `<select name="parts">${opcoes(Array.from({ length: 120 }, (_, i) => [i + 1, i ? `${i + 1}x` : 'À vista']), x.parts ?? 1)}</select>`)}${campo('Já pagas', `<input name="paid_parts" type="number" inputmode="numeric" min="0" max="120" value="${x.paid_parts ?? 0}" required>`)}</div>
     <div class="duplo">${campo('Mês previsto', `<input name="due_month" type="month" value="${x.due_month?.slice(0, 7) ?? ''}">`)}${campo('Dia', `<select name="due_day">${opcoes([['', 'Sem dia certo'], ...Array.from({ length: 31 }, (_, i) => [i + 1, `Dia ${i + 1}`])], x.due_day)}</select>`)}</div>
     ${campo('Ordem no plano', `<input name="position" type="number" inputmode="numeric" min="1" max="999" value="${x.position ?? Math.max(0, ...E.dividas.map(k => k.position)) + 1}" required>`)}
     ${campo('Como pagar', `<input name="how" maxlength="200" value="${esc(x.how)}">`)}${campo('Situação', `<input name="status" maxlength="80" value="${esc(x.status)}">`)}${campo('Nota', `<textarea name="note" rows="3" maxlength="500">${esc(x.note)}</textarea>`)}${casa(x, x.id)}`, x.id && ['fin_debts', 'id', x.id]),
-  conta: x => abrir(x.id ? 'Editar conta' : 'Nova conta a pagar', 'conta', `${oculto(x)}${texto('Qual conta?', 'title', x.title, 'Luz, escola, aluguel…')}<div class="duplo">${valor('Valor aproximado', 'amount', x.amount)}${dias('Vence', 'due_day', x.due_day ?? 10)}</div>${categorias(GASTOS, x.category ?? 'Casa')}
+  conta: x => abrir(x.id ? 'Editar conta' : 'Nova conta a pagar', 'conta', `${oculto(x)}${texto('Qual conta?', 'title', x.title, 'Luz, escola, aluguel…')}<div class="duplo">${valor('Valor aproximado', 'amount', x.amount)}${dias('Vence', 'due_day', x.due_day ?? 10)}</div>${categorias(categoriasDe('gasto'), x.category ?? 'Casa')}
     ${campo('Repete', `<select name="repete">${opcoes([['sempre', 'Todo mês'], ['uma', `Só em ${nomeMes(x.first_month ?? E.mes)}`], ...(x.id ? [['fim', `Até ${nomeMes(E.mes)} e depois para`]] : [])], x.last_month ? x.last_month === x.first_month ? 'uma' : 'fim' : 'sempre')}</select>`)}${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_bills', 'id', x.id]),
   cartao: x => abrir(x.id ? 'Editar cartão' : 'Novo cartão', 'cartao', `${oculto(x)}${texto('Nome do cartão', 'name', x.name, 'Um apelido')}<p class="nota">Use só um apelido. Nunca coloque o número do cartão.</p><div class="duplo">${dias('Fecha', 'closing_day', x.closing_day ?? 28)}${dias('Vence', 'due_day', x.due_day ?? 5)}</div>${avisoDe(x.id ? x.remind_days : 1)}${casa(x, x.id)}`, x.id && ['fin_cards', 'id', x.id]),
-  limite: x => abrir(x.id ? 'Editar limite' : 'Novo limite', 'limite', `${oculto(x)}${categorias(GASTOS, x.category)}${valor('Quanto pode gastar por mês', 'amount', x.amount)}${casa(x, x.id)}<p class="nota">O limite da casa soma os gastos da casa. O particular soma só os seus.</p>`, x.id && ['fin_limits', 'id', x.id]),
+  limite: x => abrir(x.id ? 'Editar limite' : 'Novo limite', 'limite', `${oculto(x)}${categorias(categoriasDe('gasto'), x.category)}${valor('Quanto pode gastar por mês', 'amount', x.amount)}${casa(x, x.id)}<p class="nota">O limite da casa soma os gastos da casa. O particular soma só os seus.</p>`, x.id && ['fin_limits', 'id', x.id]),
   economia: x => abrir(x.id ? 'Editar economia' : 'Nova meta de economia', 'economia', `${oculto(x)}${texto('Para quê?', 'title', x.title, 'Viagem, reserva…')}${valor('Quanto quer juntar', 'target', x.target)}${campo('Até quando (opcional)', `<input type="date" name="deadline" value="${x.deadline ?? ''}">`)}${casa(x, x.id)}`, x.id && ['fin_savings', 'id', x.id]),
   guardar: (s, tirar) => abrir(tirar ? 'Retirar dinheiro' : 'Guardar dinheiro', 'guardar', `<input type="hidden" name="saving_id" value="${s.id}"><input type="hidden" name="tirar" value="${tirar ? 1 : ''}"><p class="nota">${esc(s.title)}: ${rs(guardado(E, s.id))} guardados</p><div class="duplo">${valor('Valor', 'amount')}${campo('Dia', `<input type="date" name="date" value="${hoje()}" required>`)}</div>`),
 }
@@ -325,6 +327,11 @@ const acoes = {
       ${botoesCategoria(x)}${x.kind === 'gasto' ? `<button type="button" class="largo" data-a="ocultar" data-id="${x.id}">Ocultar do Resumo</button><p class="nota">Oculto, sai do Resumo e do “Faltou no mês”. Nada é apagado.</p>` : ''}${x.kind === 'entrada' && x.owner_id === E.eu.id ? `<button type="button" class="largo" data-a="repetir" data-id="${x.id}">Repete todo mês</button>` : ''}<button type="button" class="largo" data-a="editar" data-t="lancamento" data-id="${x.id}">Editar tudo</button></form>`
     janela.showModal(); $(`[data-v="${CSS.escape(x.category)}"]`, janela)?.setAttribute('aria-pressed', 'true')
   },
+  'nova-categoria': b => {
+    const x = E.lancamentos.find(l => l.id === b.dataset.id), todos = b.dataset.todos || $('[name=todos]', janela)?.checked
+    abrir('Nova categoria', 'categoria', `${oculto(x)}<input type="hidden" name="valer" value="${todos ? 1 : ''}"><p class="nota">Para ${esc(x.title)}. Depois ela aparece nas outras listas de ${x.kind === 'entrada' ? 'entradas' : 'gastos'}.</p>${texto('Nome da categoria', 'name', '')}`)
+    $('[name=name]', janela).focus()
+  },
   categoria: async b => { const l = escolhidos(b); await api.ajustar(l, { category: b.dataset.v }); janela.close(); await recarregar(); avisar(`${b.dataset.v}${l.length > 1 ? `, em ${l.length} lançamentos` : ''}`) },
   ocultar: async b => { const l = escolhidos(b); await api.ajustar(l, { hidden: true }); janela.close(); await recarregar(); avisar(`${l.length > 1 ? `${l.length} ocultos` : 'Oculto'}. Para desfazer, veja Ocultos no fim do Analítico.`) },
   repetir: b => {
@@ -392,6 +399,13 @@ const acoes = {
 const reais = c => c / 100, dividir = e => e.shared ? { shared: e.shared.checked } : {}
 const gravar = async (t, id, x) => id ? api.mudar(t, { id }, x) : api.criar(t, x)
 const envios = {
+  categoria: async d => {
+    const x = E.lancamentos.find(l => l.id === d.id), nome = d.name.trim().replace(/\s+/g, ' ')
+    if (!nome) throw new Error('Escreva o nome da categoria')
+    // "mercado" e "Mercado" são a mesma.
+    const c = categoriasDe(x.kind).find(k => k.toLowerCase() === nome.toLowerCase()) ?? nome, l = escolhidos({ dataset: { id: d.id, todos: d.valer } })
+    await api.ajustar(l, { category: c }); avisar(`${c}${l.length > 1 ? `, em ${l.length} lançamentos` : ''}`)
+  },
   conferir: async (d, e) => {
     const x = doBanco(d.id), trecho = chave(d.trecho), r = { category: d.category, shared: e.shared.checked }
     if (e.sempre.checked && trecho.length < 3) throw new Error('Na regra, escreva pelo menos 3 letras do nome')

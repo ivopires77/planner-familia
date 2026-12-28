@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, criarBanco } from './banco.mjs'
 import { traduzir, conciliar, textoAviso } from '../supabase/functions/banco/nucleo.js'
-import { planejar, duvidas, doMesmoNome } from '../app/financas/contas.js'
+import { planejar, duvidas, doMesmoNome, criadas } from '../app/financas/contas.js'
 const b = (id, title, o = {}) => ({ id, title, kind: 'gasto', category: 'Outros', account: 'conta', source: 'c', source_name: 'Conta', amount: 10, date: '2026-12-10', month: '2026-12-01', part: 1, parts: 1, purchase: null, ignored: false, entry_id: null, ...o })
 const e = (id, title, o = {}) => ({ id, title, kind: 'gasto', category: 'Outros', amount: 10, date: '2026-12-10', month: '2026-12-01', part: 1, parts: 1, group_id: null, bill_id: null, shared: false, ...o })
 const d = o => ({ regras: [], cartoes: [], banco: [], lancamentos: [], ligado: { hidden: [] }, ...o })
@@ -35,6 +35,11 @@ test('salário vindo de conta própria é renda, e o que estava fora volta', () 
   const g = { ...r, id: 'g', entry_id: null, reason: 'propria', ignored: true }
   assert.equal(conciliar([g], [r]).mudar[0].ignored, false)
   assert.deepEqual(conciliar([{ ...g, reason: null }], [r]).mudar, []) // ignorado pela pessoa continua
+})
+
+test('categoria criada aparece só no tipo em que é usada', () => {
+  const x = d({ contas: [{ category: 'Casa' }], limites: [], previsoes: [{ category: 'Aluguel' }], lancamentos: [e('a', 'x', { category: 'Dízimo' }), e('b', 'x', { category: 'Dízimo' }), e('c', 'x', { kind: 'entrada', category: 'Bico' }), e('d', 'x', { kind: 'guardar', category: 'Economia' })] })
+  assert.deepEqual([criadas(x, 'gasto'), criadas(x, 'entrada')], [['Casa', 'Dízimo'], ['Aluguel', 'Bico']])
 })
 
 let como
