@@ -77,3 +77,7 @@ test('orçamento pelo banco: junta por lugar, usa a categoria da pessoa e pula o
     { mes, inicio: '2026-12-01', fora: ['fora'], aprendidas: new Map([[letras('LOJA'), { title: 'Lojinha', category: 'Casa' }]]) })
   assert.deepEqual(l.map(i => [i.title, i.category, i.amount, i.last_month, i.history.length]), [['Lojinha', 'Casa', 30.3, null, 2], ['SOFA', 'Outros', 5, '2027-01-01', 1], ['IDA', 'Outros', 3, null, 1]])
 })
+test('hora da compra: só a da conta, no horário de São Paulo', () => {
+  const h = (date, tipo = 'BANK') => traduzir({ tipo, transacoes: [{ id: 'h', accountId: 'k', description: 'DEBITO DE CARTAO', amount: -10, type: 'DEBIT', status: 'POSTED', date }] }, '2026-12-01')[0].hour
+  assert.deepEqual([h('2026-12-21T01:13:20.000Z'), h('2026-12-21T03:05:00.000Z'), h('2026-12-21T00:00:00.000Z'), h('2026-12-21T13:00:00.000Z', 'CREDIT')], ['22:13', '00:05', null, null])
+})

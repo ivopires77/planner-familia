@@ -107,6 +107,12 @@ export const chave = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u03
 const VAZIAS = /^(boleto|parcela|deb|cred|compra|compras|debito|credito|cartao|visa|master|mastercard|elo|pagamento|pagto|pago|pix|ted|doc|transferencia|transf|enviado|enviada|recebido|recebida|efetuado|efetuada|realizado|realizada|loja|lojas|de|do|da|no|na|em|com|para|sem|nome|\d+)$/
 const palavras = s => String(s ?? '').split(/[^\p{L}\d]+/u).filter(p => p && !VAZIAS.test(chave(p)))
 export const semLoja = x => !palavras(x.title).length // "Compra no débito" não diz onde foi
+export const origem = (d, e) => d.banco.find(b => b.entry_id === e.id)
+// Compra no débito que ainda está sem o nome do lugar.
+export const semLugar = (d, e) => { const b = e.kind === 'gasto' && semLoja(e) && origem(d, e); return !!b && semLoja(b) }
+export const lugares = d => [...new Set(d.lancamentos.filter(e => e.kind === 'gasto' && !semLoja(e)).map(e => e.title))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+// A categoria que a pessoa já usa para este lugar.
+export const categoriaDoLugar = (d, lugar) => d.lancamentos.filter(e => e.kind === 'gasto' && e.category !== 'Outros' && chave(e.title) === chave(lugar)).sort((a, b) => b.date.localeCompare(a.date))[0]?.category
 export const pedaco = x => { const p = palavras(x.title); return p.find(w => chave(w).length >= 4) ?? p.join(' ') }
 export const eventual = x => x.kind === 'entrada' && /13|decimo|reembolso|cashback|estorno|devolucao|restituicao|bonus/.test(chave(x.title))
 export const regraDe = (d, x) => (d.regras ?? []).filter(r => r.kind === x.kind && chave(x.title).includes(r.match)).sort((a, b) => b.match.length - a.match.length)[0]
@@ -142,8 +148,8 @@ export function planejar(d) {
 }
 // Lançamentos vindos do banco com o mesmo nome e a mesma categoria deste, e as outras parcelas dele.
 export function doMesmoNome(d, e) {
-  const origem = d.banco.find(b => b.entry_id === e.id), nome = origem && !semLoja(origem) && letras(origem.title)
-  const ids = new Set(nome ? d.banco.filter(b => b.entry_id && b.kind === origem.kind && letras(b.title) === nome).map(b => b.entry_id) : [])
+  const veio = origem(d, e), nome = veio && !semLoja(veio) && letras(veio.title)
+  const ids = new Set(nome ? d.banco.filter(b => b.entry_id && b.kind === veio.kind && letras(b.title) === nome).map(b => b.entry_id) : [])
   return d.lancamentos.filter(l => l.id === e.id || (e.group_id && l.group_id === e.group_id) || (ids.has(l.id) && l.category === e.category))
 }
 // O banco não disse a categoria e a pessoa ainda não respondeu. Uma pergunta por nome, das maiores para as menores.

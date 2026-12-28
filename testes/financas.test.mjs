@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, C, criarBanco } from './banco.mjs'
 import { planejar } from '../supabase/functions/agenda/nucleo.js'
-import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento } from '../app/financas/contas.js'
+import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento, semLugar, lugares, categoriaDoLugar } from '../app/financas/contas.js'
 let como, fam
 const um = async (u, sql, p) => (await como(u, sql, p))[0]
 const lancar = (u, x) => um(u, `insert into fin_entries(${Object.keys(x)}) values(${Object.keys(x).map((_, i) => `$${i + 1}`)}) returning *`, Object.values(x))
@@ -147,4 +147,10 @@ test('percentual das dívidas: um por pessoa, e só ela vê', async () => {
   assert.deepEqual([(await como(A, 'select * from fin_debt_share')).length, (await como(B, 'select * from fin_debt_share')).length], [1, 0])
   await assert.rejects(como(A, 'insert into fin_debt_share(percent) values(20)'), /duplicate key/)
   await assert.rejects(como(null, 'select * from fin_debt_share'), /permission denied/)
+})
+test('débito sem loja: pede o lugar e aproveita a categoria já usada nele', () => {
+  const l = (id, title, category, o = {}) => ({ id, title, category, kind: 'gasto', date: '2026-12-01', ...o })
+  const d = { lancamentos: [l('1', 'DEBITO DE CARTAO', 'Outros'), l('2', 'Padaria Sol', 'Outros'), l('3', 'PADARIA SOL', 'Lazer'), l('4', 'Débito de Cartão', 'Outros')], banco: [{ entry_id: '1', title: 'DEBITO DE CARTAO' }, { entry_id: '2', title: 'DEBITO DE CARTAO' }] }
+  assert.deepEqual(d.lancamentos.map(e => semLugar(d, e)), [true, false, false, false])
+  assert.deepEqual([lugares(d).length, categoriaDoLugar(d, 'padaria sol'), categoriaDoLugar(d, 'Posto')], [2, 'Lazer', undefined])
 })
