@@ -1,7 +1,7 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
 import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from '../tranca.js'
-import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, planoDeDividas, orcamento, doMesmoNome, duvidas, criadas, semLoja, pedaco, chave, jaLancados } from './contas.js'
+import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, planoDeDividas, orcamento, doMesmoNome, duvidas, criadas, semLoja, origem, semLugar, lugares, categoriaDoLugar, pedaco, chave, jaLancados } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -74,8 +74,9 @@ function desenhar() {
 }
 function linhaLancamento(x, rapido) {
   const volta = x.kind === 'entrada' || x.amount < 0 // retirada da economia volta para o mês
-  const detalhe = [fmt(x.date, { day: 'numeric', month: 'short' }), x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
-  return `<li class="item"><button class="corpo" data-a="${rapido && x.kind !== 'guardar' ? 'rapido' : 'editar'}" data-t="lancamento" data-id="${x.id}"><b>${esc(x.title)}</b><small>${detalhe} · ${dono(x)}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
+  const falta = semLugar(E, x), b = origem(E, x), hora = b?.hour && semLoja(b) && `às ${b.hour}`
+  const detalhe = [fmt(x.date, { day: 'numeric', month: 'short' }), hora, x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
+  return `<li class="item"><button class="corpo" data-a="${rapido && x.kind !== 'guardar' ? 'rapido' : 'editar'}" data-t="lancamento" data-id="${x.id}"><b>${falta ? 'Débito: onde foi?' : esc(x.title)}</b><small>${detalhe} · ${dono(x)}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
 }
 const botaoLer = () => `<button class="largo atualizar" data-a="atualizar">Atualizar${E.ligado?.synced_at ? `<small>${lidoEm(E.ligado.synced_at)}</small>` : ''}</button>`
 const porCategoria = (l, kind, total) => l.map(([c, v]) => `<button class="corpo meta" data-a="detalhe" data-v="${kind}:${esc(c)}" aria-label="Ver lançamentos de ${esc(c)}">${medida(c, v, total, rs(v))}</button>`).join('')
@@ -97,8 +98,9 @@ function telaResumo() {
 // Lançamento por lançamento, com filtro por categoria.
 function telaAnalitico() {
   const r = resumo(E, E.mes, E.quem, mesDe(hoje())), tipos = { gasto: 'Gastos', entrada: 'Entradas', guardar: 'Economias' }, [kind, cat] = E.filtro.split(':')
-  const l = r.lista.filter(x => !E.filtro || (x.kind === kind && (!cat || x.category === cat))).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
-  const ops = [['', 'Tudo'], ['gasto', 'Todos os gastos'], ...r.categorias.map(([c]) => [`gasto:${c}`, `Gastos: ${c}`]), ['entrada', 'Todas as entradas'], ...r.entradas.map(([c]) => [`entrada:${c}`, `Entradas: ${c}`])]
+  const l = r.lista.filter(x => !E.filtro || (kind === 'lugar' ? semLugar(E, x) : x.kind === kind && (!cat || x.category === cat))).sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
+  const sem = r.lista.filter(x => semLugar(E, x)).length
+  const ops = [['', 'Tudo'], ...(sem || kind === 'lugar' ? [['lugar', `Débitos sem o lugar (${sem})`]] : []), ['gasto', 'Todos os gastos'], ...r.categorias.map(([c]) => [`gasto:${c}`, `Gastos: ${c}`]), ['entrada', 'Todas as entradas'], ...r.entradas.map(([c]) => [`entrada:${c}`, `Entradas: ${c}`])]
   if (!ops.some(([k]) => k === E.filtro)) ops.push([E.filtro, `${tipos[kind]}: ${cat}`])
   const total = k => soma(l.filter(x => x.kind === k)), partes = Object.keys(tipos).filter(total).map(k => `${tipos[k]} ${rs(total(k))}`)
   return `${topo('Analítico', `${nomeMes(E.mes, { month: 'long', year: 'numeric' })}, lançamento por lançamento`)}${barraMes()}
@@ -113,14 +115,16 @@ function avisoBanco() {
   const n = duvidas(E).length, c = grupos(E.banco).length, frase = [n && `${n} ${n > 1 ? 'dúvidas' : 'dúvida'} de categoria`, c && `${c} ${c > 1 ? 'compras' : 'compra'} sem cartão`].filter(Boolean).join(' e ')
   return frase ? `<button class="largo conferir" data-a="aba" data-v="conferir">Responder ${frase}</button>` : ''
 }
+// O banco não diz a loja no débito: a pessoa escreve, e o app oferece os lugares que já conhece.
+const campoLugar = () => `${campo('Onde foi?', `<input name="lugar" maxlength="80" list="lugares" autocomplete="off" placeholder="Mercado, posto, padaria…">`)}<datalist id="lugares">${lugares(E).map(l => `<option value="${esc(l)}">`).join('')}</datalist>`
 const botoesCategoria = (x, extra = '') => `<div class="cores categorias" role="group" aria-label="Categoria">${categoriasDe(x.kind).map(c => `<button type="button" data-a="categoria" data-id="${x.id}" data-v="${esc(c)}" ${extra}>${esc(c)}</button>`).join('')}<button type="button" data-a="nova-categoria" data-id="${x.id}" ${extra}>+ Nova categoria</button></div>`
 function telaPergunta() {
   const todas = duvidas(E), l = todas.filter(q => !E.puladas.has(q.chave)), q = l[0]
   if (!q) return todas.length ? `<section class="cartao"><p>Você pulou ${todas.length} ${todas.length > 1 ? 'perguntas' : 'pergunta'}. Elas estão no Resumo como Outros.</p><button class="largo" data-a="rever">Ver de novo</button></section>` : ''
   const e = q.lista[0], n = q.lista.length, vagas = l.filter(k => k.vago).length
-  return `<section class="cartao"><h2>Qual é a categoria?</h2><p class="nota">${l.length > 1 ? `Faltam ${l.length} perguntas. ` : ''}Já está no Resumo como Outros.</p><p class="pergunta"><b>${esc(e.title)}</b><br>${n > 1 ? `${n} lançamentos, ` : `${fmt(e.date, { day: 'numeric', month: 'long' })}, `}${rs(q.total)}</p>
+  return `<section class="cartao"><h2>Qual é a categoria?</h2><p class="nota">${l.length > 1 ? `Faltam ${l.length} perguntas. ` : ''}Já está no Resumo como Outros.</p><p class="pergunta"><b>${esc(e.title)}</b><br>${n > 1 ? `${n} lançamentos, ` : `${fmt(e.date, { day: 'numeric', month: 'long' })}${q.vago && q.banco.hour ? ` às ${q.banco.hour}` : ''}, `}${rs(q.total)}</p>
     ${q.vago ? `<p class="nota">O banco não disse ${e.kind === 'entrada' ? 'de quem veio' : 'onde foi'}, então a resposta vale só para este.</p>` : '<p class="nota">Os próximos com este nome já vêm com a categoria que você escolher.</p>'}
-    ${botoesCategoria(e, 'data-todos="1"')}<div class="acoes"><button data-a="pular" data-v="${esc(q.chave)}">Pular</button>${e.kind === 'gasto' ? `<button data-a="ocultar" data-id="${e.id}" data-todos="1">Ocultar do Resumo</button>` : ''}${q.vago && vagas > 1 ? `<button data-a="vagas">Deixar as ${vagas} sem nome em Outros</button>` : ''}</div></section>`
+    ${semLugar(E, e) ? `${campoLugar()}<button class="largo" data-a="lugar" data-id="${e.id}">Salvar lugar</button>` : ''}${botoesCategoria(e, 'data-todos="1"')}<div class="acoes"><button data-a="pular" data-v="${esc(q.chave)}">Pular</button>${e.kind === 'gasto' ? `<button data-a="ocultar" data-id="${e.id}" data-todos="1">Ocultar do Resumo</button>` : ''}${q.vago && vagas > 1 ? `<button data-a="vagas">Deixar as ${vagas} sem nome em Outros</button>` : ''}</div></section>`
 }
 const foraDaConta = x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${x.source_name ? `${esc(x.source_name)} · ` : ''}${rs(cent(x.amount))}</small></div><button data-a="voltar" data-id="${x.id}">Voltar</button></li>`
 function telaConferir() {
@@ -354,17 +358,27 @@ const acoes = {
   // Trocar a categoria ou ocultar sem abrir o lançamento inteiro.
   rapido: b => {
     const x = E.lancamentos.find(l => l.id === b.dataset.id), outros = doMesmoNome(E, x).filter(l => l.id !== x.id && !(x.group_id && l.group_id === x.group_id)).length
-    janela.innerHTML = `<form><h2>${esc(x.title)}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><p class="nota">${fmt(x.date, { day: 'numeric', month: 'long' })} · ${rs(cent(x.amount))} · hoje em ${esc(x.category)}</p>
+    const falta = semLugar(E, x), hora = origem(E, x)?.hour
+    janela.innerHTML = `<form><h2>${esc(x.title)}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><p class="nota">${fmt(x.date, { day: 'numeric', month: 'long' })}${hora ? ` às ${hora}` : ''} · ${rs(cent(x.amount))} · hoje em ${esc(x.category)}</p>
       ${outros ? `<label class="chave"><input type="checkbox" name="todos" checked><span>Valer para todos com este nome<small>Mais ${outros} em ${esc(x.category)}. Desmarcado, muda só este.</small></span></label>` : ''}
-      ${botoesCategoria(x)}${x.kind === 'gasto' ? `<button type="button" class="largo" data-a="ocultar" data-id="${x.id}">Ocultar do Resumo</button><p class="nota">Oculto, sai do Resumo e do “Faltou no mês”. Nada é apagado.</p>` : ''}${x.kind === 'entrada' && x.owner_id === E.eu.id ? `<button type="button" class="largo" data-a="repetir" data-id="${x.id}">Repete todo mês</button>` : ''}<button type="button" class="largo" data-a="editar" data-t="lancamento" data-id="${x.id}">Editar tudo</button></form>`
+      ${falta ? `${campoLugar()}<button type="button" class="principal largo" data-a="lugar" data-id="${x.id}">Salvar lugar</button><p class="nota">Ou toque na categoria para salvar os dois.</p>` : ''}${botoesCategoria(x)}${x.kind === 'gasto' ? `<button type="button" class="largo" data-a="ocultar" data-id="${x.id}">Ocultar do Resumo</button><p class="nota">Oculto, sai do Resumo e do “Faltou no mês”. Nada é apagado.</p>` : ''}${x.kind === 'entrada' && x.owner_id === E.eu.id ? `<button type="button" class="largo" data-a="repetir" data-id="${x.id}">Repete todo mês</button>` : ''}<button type="button" class="largo" data-a="editar" data-t="lancamento" data-id="${x.id}">Editar tudo</button></form>`
     janela.showModal(); $(`[data-v="${CSS.escape(x.category)}"]`, janela)?.setAttribute('aria-pressed', 'true')
   },
-  'nova-categoria': b => {
-    const x = E.lancamentos.find(l => l.id === b.dataset.id), todos = b.dataset.todos || $('[name=todos]', janela)?.checked
+  lugar: async b => {
+    const title = lugarEscrito(b), x = E.lancamentos.find(l => l.id === b.dataset.id)
+    if (!title) throw new Error('Escreva onde foi a compra')
+    const category = x.category === 'Outros' && categoriaDoLugar(E, title)
+    await api.ajustar([x.id], { title, ...category && { category } })
+    janela.close(); await recarregar(); avisar(category ? `${title}, em ${category}` : title)
+  },
+  'nova-categoria': async b => {
+    const title = lugarEscrito(b), x = E.lancamentos.find(l => l.id === b.dataset.id)
+    if (title) { await api.ajustar([x.id], { title }); x.title = title }
+    const todos = b.dataset.todos || $('[name=todos]', janela)?.checked
     abrir('Nova categoria', 'categoria', `${oculto(x)}<input type="hidden" name="valer" value="${todos ? 1 : ''}"><p class="nota">Para ${esc(x.title)}. Depois ela aparece nas outras listas de ${x.kind === 'entrada' ? 'entradas' : 'gastos'}.</p>${texto('Nome da categoria', 'name', '')}`)
     $('[name=name]', janela).focus()
   },
-  categoria: async b => { const l = escolhidos(b); await api.ajustar(l, { category: b.dataset.v }); janela.close(); await recarregar(); avisar(`${b.dataset.v}${l.length > 1 ? `, em ${l.length} lançamentos` : ''}`) },
+  categoria: async b => { const l = escolhidos(b), title = lugarEscrito(b); await api.ajustar(l, { category: b.dataset.v, ...title && { title } }); janela.close(); await recarregar(); avisar(`${b.dataset.v}${l.length > 1 ? `, em ${l.length} lançamentos` : ''}`) },
   ocultar: async b => { const l = escolhidos(b); await api.ajustar(l, { hidden: true }); janela.close(); await recarregar(); avisar(`${l.length > 1 ? `${l.length} ocultos` : 'Oculto'}. Para desfazer, veja Ocultos no fim do Analítico.`) },
   repetir: b => {
     const x = E.lancamentos.find(l => l.id === b.dataset.id), nome = chave(E.banco.find(k => k.entry_id === x.id)?.title ?? x.title).slice(0, 60), ja = E.previsoes.find(p => p.owner_id === x.owner_id && nome.includes(p.match))
@@ -435,6 +449,7 @@ const acoes = {
 }
 const reais = c => c / 100, dividir = e => e.shared ? { shared: e.shared.checked } : {}
 const gravar = async (t, id, x) => id ? api.mudar(t, { id }, x) : api.criar(t, x)
+const lugarEscrito = b => $('[name=lugar]', b.closest('form, section'))?.value.trim().replace(/\s+/g, ' ')
 const envios = {
   categoria: async d => {
     const x = E.lancamentos.find(l => l.id === d.id), nome = d.name.trim().replace(/\s+/g, ' ')

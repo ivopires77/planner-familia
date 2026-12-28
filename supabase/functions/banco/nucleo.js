@@ -16,6 +16,7 @@ const CATEGORIAS = [[/groceries/i, 'Mercado'], [/education|school|university|kin
 export const categoria = (c, kind) => kind === 'entrada' ? (/salary|retirement/i.test(c) ? 'Salário' : 'Outros') : CATEGORIAS.find(([r]) => r.test(c ?? ''))?.[1] ?? 'Outros'
 
 export const diaBR = s => /T00:00:00(\.0+)?Z$/.test(s) || s.length === 10 ? s.slice(0, 10) : new Date(s).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+const horaBR = s => s.length === 10 || /T00:00:00(\.0+)?Z$/.test(s) ? null : new Date(s).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 const somarMes = (m, n) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 10) }
 const distancia = (a, b) => (+a.slice(0, 4) - +b.slice(0, 4)) * 12 + +a.slice(5, 7) - +b.slice(5, 7)
 const limpar = s => String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -86,7 +87,7 @@ export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde, h
     const month = !cartao ? date.slice(0, 7) + '-01' : meses.get(t.id) ?? mesDe(t)
     if (!valor || (cartao ? month < desde.slice(0, 7) + '-01' : date < desde)) return []
     const kind = t.type === 'CREDIT' ? 'entrada' : 'gasto', bruto = limpar(t.description) || 'Sem nome', title = (p ? semParcela(bruto) : bruto).slice(0, 80), reason = motivo(t, cartao)
-    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: kind === 'entrada' && SALARIO.test(bruto) ? 'Salário' : categoria(t.category, kind), amount: valor, date, month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
+    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: kind === 'entrada' && SALARIO.test(bruto) ? 'Salário' : categoria(t.category, kind), amount: valor, date, hour: cartao ? null : horaBR(t.date), month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
       purchase: p ? [title.toLowerCase(), p[1], compra ?? (juntas ? date : ''), t.accountId].join('|') : null, ignored: !!reason, reason,
       source: t.accountId, source_name: limpar(String(nome).replace(/[\d*.-]{4,}/g, '')).slice(0, 40) || null }] // sem número de conta ou cartão
   })
