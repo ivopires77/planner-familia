@@ -76,6 +76,6 @@ test('chaves do banco são inacessíveis pelo app, até para o dono', async () =
   await como(B, `update fin_bank_owners set hidden='{k}'`)
   await como(A, `update fin_bank_owners set hidden='{z}'`)
   assert.deepEqual((await como(B, 'select hidden from fin_bank_owners'))[0].hidden, ['k'])
-  await assert.rejects(como(B, 'update fin_bank_owners set slot=1'), /permission denied/)
+  for (const c of ['slot=1', `extra_items='{x}'`]) await assert.rejects(como(B, `update fin_bank_owners set ${c}`), /permission denied/)
   assert.equal((await como(A, `select * from fin_bank_owners where user_id='${B}'`)).length, 0)
 })
