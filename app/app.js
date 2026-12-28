@@ -1,5 +1,5 @@
 import { api } from './dados.js'
-import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte } from './datas.js'
+import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, doPeriodo, adiar } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -9,9 +9,10 @@ const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['
 const tema = window.tema
 const AREAS = { pessoal: 'Pessoal', casal: 'Casal', familia: 'Família', filhos: 'Filhos' }
 const TRABALHOS = { rotina: 'Rotina', organizar: 'Organizar', limpeza: 'Limpeza', comprar: 'Comprar' }
+const HORIZONTES = { semana: 'Semana', casa: 'Casa', mes: 'Mês', ano: 'Ano', longo: 'Longo prazo' }
 const app = $('#app'), janela = $('#janela')
 
-const E = { eu: null, aba: 'semana', filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null,
+const E = { eu: null, aba: 'semana', filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null, refMeta: hoje(),
   familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
 
 try { const v = localStorage.getItem('agenda-visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa no mês */ }
@@ -20,6 +21,7 @@ const pessoa = id => id ? E.pessoas.find(p => p.user_id === id)?.name ?? 'Algué
 const cor = id => id ? `p${E.pessoas.findIndex(p => p.user_id === id) + 1}` : 'p0'
 const podeMeta = m => m.owner_id === E.eu.id || m.area !== 'pessoal'
 const nomeMeta = m => m.room ? `${m.room}: ${m.title}` : m.title
+const itemDaMeta = m => E.itens.find(i => i.goal_id === m.id)
 const podeTarefa = t => t.owner_id === E.eu.id || (!t.private && (!t.assignee_id || t.assignee_id === E.eu.id))
 
 let relogio
@@ -125,41 +127,55 @@ function linhaTarefa(t) {
     <button class="corpo" data-a="tarefa" data-id="${t.id}"><b>${esc(t.title)}${t.private ? icone('cadeado') : ''}</b><small>${esc(d.join(' · '))}</small></button></li>`
 }
 
+const curto = d => fmt(d, { day: '2-digit', month: '2-digit' })
 function cartaoMeta(m) {
   const p = progresso(m, E.tarefas), pai = E.metas.find(x => x.id === m.parent_id), filho = E.filhos.find(f => f.id === m.child_id)
   const passos = E.tarefas.filter(t => t.goal_id === m.id)
-  const info = [m.area === 'pessoal' ? pessoa(m.owner_id) : AREAS[m.area], m.sphere === 'profissional' ? 'Profissional' : '', filho?.name, m.horizon === 'longo' ? `até ${m.year}` : ''].filter(Boolean)
+  const info = [m.area === 'pessoal' ? pessoa(m.owner_id) : AREAS[m.area], m.sphere === 'profissional' ? 'Profissional' : '', filho?.name, m.horizon === 'longo' ? `até ${m.year}` : m.due ? `até ${curto(m.due)}` : m.year < E.ano ? `Atrasada, era de ${m.year}` : ''].filter(Boolean)
   const v = m.target_value ? (m.unit === 'R$' ? `R$ ${num(m.current_value)} de R$ ${num(m.target_value)}` : `${num(m.current_value)} de ${num(m.target_value)} ${m.unit}`)
     : passos.length ? `${passos.filter(t => t.done).length} de ${passos.length} tarefas` : 'Sem tarefas ainda'
   return `<li class="meta ${m.done ? 'feita' : ''}"><button class="corpo" data-a="meta" data-id="${m.id}"><small>${esc(info.join(' · '))}</small><b>${esc(m.title)}${m.private ? icone('cadeado') : ''}</b>
     <span class="barra"><i style="width:${p}%"></i></span><small class="linha"><span>${m.done ? 'Conquistada!' : esc(v)}</span><span>${p}%</span></small>${pai ? `<small>Faz parte de: ${esc(pai.title)}</small>` : ''}</button>
-    <button class="passo" data-a="passo" data-id="${m.id}">+ Pôr na semana</button></li>`
+    <div class="botoes"><button class="passo" data-a="passo" data-id="${m.id}">+ Pôr na agenda</button>${!m.done && podeMeta(m) ? `<button class="passo" data-a="postergar" data-id="${m.id}">Postergar</button>` : ''}</div></li>`
 }
 // O desenho do quadro vem do nome que a pessoa deu ao cômodo.
 const desenhoDe = n => [[/banheiro|lavabo/i, 'banheiro'], [/cozinha|copa/i, 'cozinha'], [/quarto|su[ií]te|closet/i, 'quarto'], [/sala/i, 'sala'], [/lavanderia/i, 'lavanderia'], [/frente|varanda|quintal|garagem|[áa]rea/i, 'porta']].find(([r]) => r.test(n))?.[1] ?? 'casa'
-const abasMetas = () => `<div class="barra-topo">${filtro('horizonte', { casa: 'Da casa', ano: 'Do ano', longo: 'Longo prazo' })}</div>`
-function linhaCasa(m) {
-  const [nome, detalhe] = partes(m.title), pode = podeMeta(m), feita = concluida(m)
-  const corpo = extra => `<button class="corpo" data-a="meta" data-id="${m.id}"><b>${esc(nome)}${m.private ? icone('cadeado') : ''}</b>${extra}</button>`
-  if (!m.target_value) return `<li class="item casa ${feita ? 'feita' : ''}"><input type="checkbox" data-a="meta-feita" data-id="${m.id}" ${feita ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Concluir ${esc(nome)}">${corpo(detalhe ? `<small>${esc(detalhe)}</small>` : '')}</li>`
-  return `<li class="item casa ${feita ? 'feita' : ''}">${corpo(`<small>${esc([detalhe, `${num(m.current_value)} de ${num(m.target_value)}`].filter(Boolean).join(' · '))}</small><span class="barra"><i style="width:${progresso(m, [])}%"></i></span>`)}
-    <button class="mais-um" data-a="mais-um" data-id="${m.id}" ${pode && !feita ? '' : 'disabled'} aria-label="${feita ? 'Completo' : 'Somar 1 em'} ${esc(nome)}">${feita ? '✓' : '+1'}</button></li>`
+const abasMetas = () => `<div class="barra-topo">${filtro('horizonte', HORIZONTES)}</div>`
+// Com "limite", o prazo só aparece quando é diferente do prazo da casa toda.
+function linhaCasa(m, limite) {
+  const [nome, detalhe] = partes(m.title), pode = podeMeta(m), feita = concluida(m), item = itemDaMeta(m), passos = E.tarefas.filter(t => t.goal_id === m.id)
+  const info = [m.room ? '' : m.area === 'pessoal' ? pessoa(m.owner_id) : AREAS[m.area], detalhe, m.target_value ? `${num(m.current_value)} de ${num(m.target_value)}` : passos.length ? `${passos.filter(t => t.done).length} de ${passos.length} tarefas` : '',
+    item && !item.purchase_id ? `Na lista ${E.listas.find(l => l.id === item.list_id)?.name ?? 'de compras'}` : '', feita || !m.due ? '' : m.due < hoje() ? `Atrasada, era até ${curto(m.due)}` : m.due !== limite ? `até ${curto(m.due)}` : ''].filter(Boolean).join(' · ')
+  return `<li class="item casa ${feita ? 'feita' : ''}">${m.target_value ? '' : `<input type="checkbox" data-a="meta-feita" data-id="${m.id}" ${feita ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Concluir ${esc(nome)}">`}
+    <button class="corpo" data-a="meta" data-id="${m.id}"><b>${esc(nome)}${m.private ? icone('cadeado') : ''}</b>${info ? `<small>${esc(info)}</small>` : ''}${m.target_value ? `<span class="barra"><i style="width:${progresso(m, [])}%"></i></span>` : ''}</button>
+    ${pode && !feita ? `<button class="adiar" data-a="postergar" data-id="${m.id}" aria-label="Postergar ${esc(nome)}">Adiar</button>` : ''}
+    ${m.target_value ? `<button class="mais-um" data-a="mais-um" data-id="${m.id}" ${pode && !feita ? '' : 'disabled'} aria-label="${feita ? 'Completo' : 'Somar 1 em'} ${esc(nome)}">${feita ? '✓' : '+1'}</button>` : ''}</li>`
 }
 function telaCasa() {
-  const cs = comodos(E.metas, Number(hoje().slice(0, 4))), c = cs.find(x => x.nome === E.comodo), nova = '<button class="principal largo" data-a="nova-meta">Criar meta</button>'
+  const cs = comodos(E.metas, Number(hoje().slice(0, 4))), c = cs.find(x => x.nome === E.comodo), todas = cs.flatMap(x => x.itens), limite = prazoGeral(todas), nova = '<button class="principal largo" data-a="nova-meta">Criar meta</button>'
   if (c) return `<header><div class="com-volta"><button data-a="comodo" aria-label="Voltar para os cômodos">${icone('voltar')}</button><div><h1>${esc(c.nome)}</h1><p>${c.feitas} de ${c.itens.length} ${c.feitas === 1 ? 'feita' : 'feitas'}</p></div></div></header>
-    ${Object.entries(TRABALHOS).map(([k, n]) => [n, c.itens.filter(m => (m.target_value ? 'rotina' : m.kind) === k)]).filter(([, l]) => l.length).map(([n, l]) => `<section class="cartao trabalho"><h2>${n}</h2><ul>${l.map(linhaCasa).join('')}</ul></section>`).join('')}${nova}`
-  const todas = cs.flatMap(x => x.itens), feitas = cs.reduce((n, x) => n + x.feitas, 0), limite = todas.map(m => m.due).filter(Boolean).sort().at(-1), dias = limite && diasAte(limite)
+    ${Object.entries(TRABALHOS).map(([k, n]) => [n, c.itens.filter(m => (m.target_value ? 'rotina' : m.kind) === k)]).filter(([, l]) => l.length).map(([n, l]) => `<section class="cartao trabalho"><h2>${n}</h2><ul>${l.map(m => linhaCasa(m, limite)).join('')}</ul></section>`).join('')}${nova}`
+  const feitas = cs.reduce((n, x) => n + x.feitas, 0), dias = limite && diasAte(limite)
   return `${topo('Metas da casa', cs.length ? `${cs.length} ${cs.length > 1 ? 'cômodos' : 'cômodo'}` : '')}${abasMetas()}
-    ${cs.length ? `<section class="geral"><p><b>${limite ? `Casa até ${fmt(limite, { day: '2-digit', month: '2-digit' })}` : 'Casa toda'}</b><b>${feitas} de ${todas.length}</b></p><span class="barra"><i style="width:${Math.round(feitas / todas.length * 100)}%"></i></span>
-      ${limite ? `<small>${dias > 1 ? `Faltam ${dias} dias` : dias === 1 ? 'Falta 1 dia' : dias === 0 ? 'O prazo é hoje' : 'O prazo já passou'}</small>` : ''}</section>
+    ${cs.length ? `<section class="geral"><p><b>${limite ? `Casa até ${curto(limite)}` : 'Casa toda'}</b><b>${feitas} de ${todas.length}</b></p><span class="barra"><i style="width:${Math.round(feitas / todas.length * 100)}%"></i></span>
+      ${limite ? `<p><small>${dias > 1 ? `Faltam ${dias} dias` : dias === 1 ? 'Falta 1 dia' : dias === 0 ? 'O prazo é hoje' : 'O prazo já passou'}</small>${feitas < todas.length ? '<button data-a="postergar-casa">Postergar todas</button>' : ''}</p>` : ''}</section>
     <div class="quadros">${cs.map(x => { const f = x.itens.length - x.feitas; return `<button data-a="comodo" data-v="${esc(x.nome)}"><span class="anel" style="--p:${Math.round(x.feitas / x.itens.length * 100)}%"><span>${icone(desenhoDe(x.nome))}</span></span><b>${esc(x.nome)}</b><small>${f ? `${f > 1 ? 'Faltam' : 'Falta'} ${f}` : 'Tudo pronto'}</small></button>` }).join('')}</div>`
       : '<p class="vazio grande">Nenhuma meta da casa ainda. Crie uma e escolha o cômodo.</p>'}${nova}`
+}
+function telaPeriodo() {
+  const semana = E.horizonte === 'semana', { de, ate, itens, atrasadas } = doPeriodo(E.metas, E.horizonte, E.refMeta), feitas = itens.filter(concluida).length
+  const quando = semana ? `${fmt(de, { day: 'numeric', month: 'short' })} a ${fmt(ate, { day: 'numeric', month: 'short' })}` : fmt(de, { month: 'long', year: 'numeric' })
+  const bloco = (n, l) => l.length ? `<section class="cartao trabalho"><h2>${n}</h2><ul>${l.map(m => linhaCasa(m)).join('')}</ul></section>` : ''
+  return `${topo(semana ? 'Metas da semana' : 'Metas do mês', itens.length ? `${feitas} de ${itens.length} ${feitas === 1 ? 'feita' : 'feitas'}` : '')}${abasMetas()}
+    <div class="barra-topo"><strong>${quando}</strong><div class="setas"><button data-a="ref-meta" data-v="-1" aria-label="${semana ? 'Semana anterior' : 'Mês anterior'}">‹</button><button data-a="ref-meta" data-v="0">Hoje</button><button data-a="ref-meta" data-v="1" aria-label="${semana ? 'Próxima semana' : 'Próximo mês'}">›</button></div></div>
+    ${bloco('Atrasadas', atrasadas)}${bloco('Para fazer', itens.filter(m => !concluida(m)))}${bloco('Feitas', itens.filter(concluida))}
+    ${itens.length + atrasadas.length ? '' : `<p class="vazio grande">Nenhuma meta ${semana ? 'nesta semana' : 'neste mês'} ainda.</p>`}<button class="principal largo" data-a="nova-meta">Criar meta</button>`
 }
 function telaMetas() {
   E.horizonte ??= E.metas.some(m => m.room) ? 'casa' : 'ano'
   if (E.horizonte === 'casa') return telaCasa()
-  const l = E.metas.filter(m => !m.room && m.horizon === E.horizonte && (E.horizonte === 'longo' || m.year === E.ano) && (E.area === 'todas' || m.area === E.area) && (E.esfera === 'tudo' || m.sphere === E.esfera))
+  if (E.horizonte !== 'ano' && E.horizonte !== 'longo') return telaPeriodo()
+  const l = E.metas.filter(m => !m.room && m.horizon === E.horizonte && (E.horizonte === 'longo' || m.year === E.ano || (E.ano === Number(hoje().slice(0, 4)) && m.year < E.ano && progresso(m, E.tarefas) < 100)) && (E.area === 'todas' || m.area === E.area) && (E.esfera === 'tudo' || m.sphere === E.esfera))
   return `${topo('Metas', E.horizonte === 'longo' ? 'O que queremos construir' : `O que queremos em ${E.ano}`, (E.esfera !== 'tudo') + (E.area !== 'todas'))}
     ${abasMetas()}${E.horizonte === 'ano' ? `<div class="barra-topo"><div class="setas"><button data-a="ano" data-v="-1" aria-label="Ano anterior">‹</button><strong>${E.ano}</strong><button data-a="ano" data-v="1" aria-label="Próximo ano">›</button></div></div>` : ''}
     ${E.filtros ? `<div class="painel"><div><p>De quem</p>${filtro('area', { todas: 'Todas', ...AREAS })}</div><div><p>Tipo</p>${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div></div>` : ''}
@@ -191,8 +207,7 @@ function formLista(l) {
 function formItem(i) {
   abrir('Item', 'item-editar', `<input type="hidden" name="id" value="${i.id}">${campo('Item', `<input name="title" maxlength="120" value="${esc(i.title)}" required>`)}${campo('Quantidade ou detalhe', `<input name="quantity" maxlength="40" value="${esc(i.quantity)}">`)}`, { apagar: ['list_items', i.id] })
 }
-function formFinalizar() {
-  const l = listaAtual(), itens = E.itens.filter(i => i.list_id === l.id && i.in_cart && !i.purchase_id)
+function formFinalizar(l = listaAtual(), itens = E.itens.filter(i => i.list_id === l.id && i.in_cart && !i.purchase_id)) {
   abrir('Finalizar compra', 'finalizar', `<input type="hidden" name="lista" value="${l.id}"><input type="hidden" name="itens" value="${itens.map(i => i.id).join()}">
     <p>${esc(itens.map(i => i.title).join(', '))}</p>
     ${campo('Nota fiscal (foto ou PDF, obrigatória)', '<input name="nota" type="file" accept="image/*,application/pdf" required>')}
@@ -296,19 +311,28 @@ function formMeta(m) {
   abrir(m.id ? 'Meta' : 'Nova meta', 'meta', `<input type="hidden" name="id" value="${esc(m.id)}">
     ${campo('Qual é a meta?', `<input name="title" maxlength="200" value="${esc(m.title)}" required>`)}
     <div class="duplo">${campo('De quem', `<select name="area">${Object.entries(AREAS).filter(([k]) => meu || k !== 'pessoal').map(([k, n]) => op(k, n, m.area)).join('')}</select>`)}${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', m.sphere)}${op('profissional', 'Profissional', m.sphere)}</select>`)}</div>
-    <div class="duplo">${campo('Prazo', `<select name="horizon">${op('ano', 'Do ano', m.horizon)}${op('longo', 'Longo prazo', m.horizon)}</select>`)}${campo('Ano', `<input name="year" type="number" min="2000" max="2200" value="${m.year}" required>`)}</div>
-    ${campo('Cômodo da casa (opcional)', `<input name="room" maxlength="40" list="comodos" autocomplete="off" placeholder="Cozinha, Quarto 2…" value="${esc(m.room)}"><datalist id="comodos">${[...new Set(E.metas.map(x => x.room).filter(Boolean))].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`)}
-    <div class="duplo" data-casa>${campo('Trabalho', `<select name="kind">${Object.entries(TRABALHOS).slice(1).map(([k, n]) => op(k, n, m.kind)).join('')}</select>`)}${campo('Fazer até', `<input name="due" type="date" value="${m.due ?? ''}">`)}</div>
+    ${campo('Prazo', `<select name="horizon">${Object.entries({ semana: 'Da semana', casa: 'Da casa', mes: 'Do mês', ano: 'Do ano', longo: 'Longo prazo' }).map(([k, n]) => op(k, n, m.room || m.casa ? 'casa' : m.horizon)).join('')}</select>`)}
+    <div class="duplo" data-casa>${campo('Cômodo', `<input name="room" maxlength="40" list="comodos" autocomplete="off" placeholder="Cozinha, Quarto 2…" value="${esc(m.room)}"><datalist id="comodos">${[...new Set(E.metas.map(x => x.room).filter(Boolean))].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`)}${campo('Trabalho', `<select name="kind">${Object.entries(TRABALHOS).slice(1).map(([k, n]) => op(k, n, m.kind)).join('')}</select>`)}</div>
+    <p class="nota" data-compra hidden>Entra sozinha na lista de itens para casa e fecha quando a compra é finalizada com a nota.</p>
+    <div data-limite>${campo('Fazer até', `<input name="due" type="date" value="${m.due ?? ''}">`)}</div><div data-ano>${campo('Ano', `<input name="year" type="number" min="2000" max="2200" value="${m.year}" required>`)}</div>
     <p class="nota" data-casa-nota>Para virar rotina com o botão +1, preencha “Quero chegar a”.</p>
     <div data-filho>${campo('Filho', `<select name="child_id">${op('', 'Todos', m.child_id)}${E.filhos.map(f => op(f.id, f.name, m.child_id)).join('')}</select>`)}</div>
     <div data-pai>${campo('Faz parte de uma meta maior?', `<select name="parent_id">${op('', 'Não', m.parent_id)}${E.metas.filter(x => x.horizon === 'longo' && x.id !== m.id).map(x => op(x.id, x.title, m.parent_id)).join('')}</select>`)}</div>
     <div class="triplo">${campo('Já tenho', `<input name="current_value" type="number" min="0" step="any" inputmode="decimal" value="${m.current_value ?? 0}">`)}${campo('Quero chegar a', `<input name="target_value" type="number" min="0" step="any" inputmode="decimal" value="${m.target_value ?? ''}">`)}${campo('Medida', `<input name="unit" maxlength="20" placeholder="R$, km…" value="${esc(m.unit)}">`)}</div>
     <p class="nota">Sem número, o progresso vem das tarefas ligadas à meta.</p>
     ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(m.notes)}</textarea>`)}
-    <label class="chave"><input type="checkbox" name="done" ${m.done ? 'checked' : ''}><span>Conquistada</span></label>
+    ${m.id && itemDaMeta(m) ? '' : `<label class="chave"><input type="checkbox" name="done" ${m.done ? 'checked' : ''}><span>Conquistada</span></label>`}
     ${meu ? `<label class="chave" data-privado><input type="checkbox" name="private" ${m.private ? 'checked' : ''}><span>Privada<small>Só você vê</small></span></label>` : ''}
-    ${m.id && m.room ? `<button type="button" class="passo largo" data-a="passo" data-id="${m.id}">+ Pôr na semana</button>` : ''}`,
+    ${m.id && m.room ? `<button type="button" class="passo largo" data-a="passo" data-id="${m.id}">+ Pôr na agenda</button>` : ''}`,
     { apagar: m.id && ['goals', m.id], travado: m.id && !podeMeta(m) })
+}
+function formPostergar(metas) {
+  if (!metas.length) return
+  const m = metas[0], anual = !m.room && (m.horizon === 'ano' || m.horizon === 'longo')
+  abrir(metas.length > 1 ? `Postergar ${metas.length} metas` : 'Postergar', 'postergar', `<input type="hidden" name="ids" value="${metas.map(x => x.id).join()}"><p>${metas.length > 1 ? 'Só as que ainda não foram feitas mudam de data.' : esc(nomeMeta(m))}</p>
+    ${anual ? campo('Novo ano', `<input name="year" type="number" min="${hoje().slice(0, 4)}" max="2200" value="${Math.max(m.year + 1, Number(hoje().slice(0, 4)))}" required>`)
+      : `<div class="acoes"><button type="button" data-a="adiar-para" data-v="${adiar(m.due, 'semana')}">Mais 1 semana</button><button type="button" data-a="adiar-para" data-v="${adiar(m.due, 'mes')}">Mais 1 mês</button></div>
+    ${campo('Novo prazo', `<input name="due" type="date" min="${hoje()}" value="${adiar(m.due, m.horizon === 'mes' ? 'mes' : 'semana')}" required>`)}`}`)
 }
 function formFilho(f) {
   abrir(f.id ? 'Editar' : 'Adicionar filho', 'filho', `<input type="hidden" name="id" value="${esc(f.id)}">
@@ -329,8 +353,10 @@ function ajustarForm() {
     mostrar('[data-semhora]', !e.start_time.value && e.remind_min.value !== '')
   }
   if (f.dataset.f === 'meta') {
-    mostrar('[data-privado]', e.area.value === 'pessoal'); mostrar('[data-filho]', e.area.value === 'filhos'); mostrar('[data-pai]', e.horizon.value === 'ano')
-    mostrar('[data-casa]', e.room.value.trim()); mostrar('[data-casa-nota]', e.room.value.trim())
+    mostrar('[data-privado]', e.area.value === 'pessoal'); mostrar('[data-filho]', e.area.value === 'filhos'); const h = e.horizon.value, casa = h === 'casa', curta = h === 'semana' || h === 'mes'
+    if (curta && !e.due.value) e.due.value = periodo(h, hoje()).ate
+    mostrar('[data-pai]', h !== 'longo' && !casa); mostrar('[data-casa]', casa); mostrar('[data-casa-nota]', casa); mostrar('[data-limite]', casa || curta); mostrar('[data-ano]', !casa && !curta)
+    mostrar('[data-compra]', casa && e.kind.value === 'comprar' && !e.target_value.value)
   }
 }
 const novaTarefa = x => formTarefa({ title: '', date: hoje(), sphere: 'pessoal', assignee_id: E.eu.id, notes: '', ...x })
@@ -359,21 +385,33 @@ const acoes = {
   tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),
   meta: b => formMeta(E.metas.find(m => m.id === b.dataset.id)),
   comodo: b => { E.comodo = b.dataset.v ?? null; desenhar(); scrollTo(0, 0) },
+  'ref-meta': b => { E.refMeta = b.dataset.v === '0' ? hoje() : mover(E.horizonte, E.refMeta, Number(b.dataset.v)); desenhar() },
+  postergar: b => formPostergar([E.metas.find(m => m.id === b.dataset.id)]),
+  'postergar-casa': () => {
+    const falta = comodos(E.metas, Number(hoje().slice(0, 4))).flatMap(c => c.itens), limite = prazoGeral(falta)
+    formPostergar(falta.filter(m => !concluida(m) && podeMeta(m) && m.due && m.due <= limite))
+  },
+  'adiar-para': b => { $('[name=due]', janela).value = b.dataset.v },
   'mais-um': async b => {
     const m = E.metas.find(x => x.id === b.dataset.id)
     Object.assign(m, await api.salvar('goals', { id: m.id, current_value: Number(m.current_value) + 1 }))
     desenhar(); $(`[data-a="mais-um"][data-id="${m.id}"]`)?.focus({ preventScroll: true })
   },
-  'nova-meta': b => E.aba === 'metas' && E.horizonte === 'casa' ? formMeta({ title: '', area: 'familia', room: E.comodo ?? '', kind: 'limpeza', due: E.metas.filter(m => m.room && m.due >= hoje()).map(m => m.due).sort().at(-1), sphere: 'pessoal', horizon: 'ano', year: Number(hoje().slice(0, 4)), notes: '', unit: '' }) : formMeta({ title: '', area: b.dataset.filho ? 'filhos' : E.area === 'todas' ? 'pessoal' : E.area, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', horizon: E.horizonte === 'longo' ? 'longo' : 'ano', year: E.horizonte === 'longo' ? E.ano + 5 : E.ano, notes: '', unit: '' }),
+  'nova-meta': b => {
+    const filho = b.dataset.filho, h = E.aba === 'metas' ? E.horizonte : 'ano', casa = h === 'casa', curta = h === 'semana' || h === 'mes', ano = Number(hoje().slice(0, 4))
+    formMeta({ title: '', casa, room: casa ? E.comodo ?? '' : '', kind: 'limpeza', due: casa ? prazoGeral(E.metas.filter(m => m.room && m.due >= hoje())) : curta ? periodo(h, E.refMeta).ate : null,
+      area: filho ? 'filhos' : casa ? 'familia' : E.area === 'todas' ? 'pessoal' : E.area, child_id: filho, sphere: !casa && E.esfera === 'profissional' ? 'profissional' : 'pessoal',
+      horizon: casa ? 'ano' : h, year: casa || curta ? ano : h === 'longo' ? E.ano + 5 : E.ano, notes: '', unit: '' })
+  },
   passo: b => { const m = E.metas.find(x => x.id === b.dataset.id); novaTarefa({ goal_id: m.id, child_id: m.child_id, sphere: m.sphere, private: m.private, assignee_id: m.area === 'pessoal' ? E.eu.id : null }) },
   filho: b => formFilho(E.filhos.find(f => f.id === b.dataset.id) ?? { name: '', notes: '' }),
   lista: b => { E.lista = b.dataset.id; desenhar() },
   'nova-lista': () => formLista({ name: '' }), 'editar-lista': b => formLista(E.listas.find(l => l.id === b.dataset.id)),
-  item: b => formItem(E.itens.find(i => i.id === b.dataset.id)), finalizar: formFinalizar,
+  item: b => formItem(E.itens.find(i => i.id === b.dataset.id)), finalizar: () => formFinalizar(),
   compra: b => verCompra(E.compras.find(c => c.id === b.dataset.id)),
   'apagar-compra': async b => {
     if (!confirm('Apagar a compra e a nota fiscal? A nota não pode ser recuperada. Os itens voltam para a lista.')) return
-    await api.apagarCompra(E.compras.find(c => c.id === b.dataset.id)); janela.close(); await recarregarListas()
+    await api.apagarCompra(E.compras.find(c => c.id === b.dataset.id)); janela.close(); await recarregar()
   },
   fechar: () => janela.close(),
   apagar: async b => {
@@ -406,7 +444,13 @@ document.addEventListener('change', async ev => {
     return desenhar()
   }
   if (ev.target.dataset.a === 'meta-feita') {
-    const m = E.metas.find(x => x.id === ev.target.dataset.id), done = ev.target.checked
+    const m = E.metas.find(x => x.id === ev.target.dataset.id), done = ev.target.checked, item = itemDaMeta(m)
+    // Compra só fecha com a nota: marcar abre o Finalizar, e desmarcar mostra a compra feita.
+    if (item) {
+      ev.target.checked = !done
+      if (item.purchase_id) return verCompra(E.compras.find(c => c.id === item.purchase_id)).catch(erro)
+      return formFinalizar(E.listas.find(l => l.id === item.list_id), [item])
+    }
     try { await api.salvar('goals', { id: m.id, done }); m.done = done } catch (e) { erro(e) }
     return desenhar()
   }
@@ -433,9 +477,18 @@ const envios = {
     janela.close(); await recarregar(); sincronizar()
   },
   meta: async (d, e) => {
-    const m = { title: d.title.trim(), area: d.area, sphere: d.sphere, horizon: d.horizon, year: Number(d.year), child_id: d.area === 'filhos' ? nulo(d.child_id) : null, parent_id: d.horizon === 'ano' ? nulo(d.parent_id) : null,
-      current_value: Number(d.current_value || 0), target_value: Number(d.target_value) || null, unit: d.unit.trim(), room: d.room.trim(), kind: d.kind, due: d.room.trim() ? nulo(d.due) : null, notes: d.notes, done: e.done.checked, private: d.area === 'pessoal' && !!e.private?.checked }
+    const casa = d.horizon === 'casa', curta = d.horizon === 'semana' || d.horizon === 'mes', due = casa || curta ? nulo(d.due) : null
+    if (casa && !d.room.trim()) throw new Error('Diga qual é o cômodo da casa')
+    if (curta && !due) throw new Error('Escolha até que dia fazer')
+    const m = { title: d.title.trim(), area: d.area, sphere: d.sphere, horizon: casa ? 'ano' : d.horizon, year: due ? Number(due.slice(0, 4)) : Number(d.year), due, room: casa ? d.room.trim() : '', kind: d.kind,
+      child_id: d.area === 'filhos' ? nulo(d.child_id) : null, parent_id: d.horizon !== 'longo' && !casa ? nulo(d.parent_id) : null,
+      current_value: Number(d.current_value || 0), target_value: Number(d.target_value) || null, unit: d.unit.trim(), notes: d.notes, private: d.area === 'pessoal' && !!e.private?.checked, ...(e.done && { done: e.done.checked }) }
     await api.salvar('goals', d.id ? { id: d.id, ...m } : m); janela.close(); await recarregar()
+  },
+  postergar: async d => {
+    const ids = d.ids.split(','), campos = d.due ? { due: d.due, year: Number(d.due.slice(0, 4)) } : { year: Number(d.year) }
+    if ((await api.salvarVarios('goals', ids, campos)).length < ids.length) throw new Error('Algumas metas não mudaram. Atualize e tente de novo.')
+    janela.close(); avisar(`${ids.length > 1 ? `${ids.length} metas adiadas` : 'Meta adiada'} para ${d.due ? curto(d.due) : d.year}`); await recarregar()
   },
   filho: async d => { const f = { name: d.name.trim(), birth_date: nulo(d.birth_date), notes: d.notes }; await api.salvar('children', d.id ? { id: d.id, ...f } : f); janela.close(); await recarregar() },
   item: async d => {
@@ -450,7 +503,7 @@ const envios = {
   finalizar: async d => {
     const nota = await prepararNota(d.nota)
     await api.finalizar({ lista: d.lista, itens: d.itens.split(','), loja: d.loja.trim(), data: d.data, total: Number(d.total), nota }, E.familia.id, E.eu.id)
-    janela.close(); avisar('Compra finalizada e nota guardada'); await recarregarListas()
+    janela.close(); avisar('Compra finalizada e nota guardada'); await recarregar()
   },
   nome: async d => { await api.salvarNome(d.name.trim(), E.eu.id); janela.close(); await recarregar() },
 }
