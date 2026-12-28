@@ -1,4 +1,5 @@
 import { api } from './dados.js'
+import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from './tranca.js'
 import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, doPeriodo, adiar, repeticoes, ateSugerido } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
@@ -265,6 +266,7 @@ function telaAjustes() {
     <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-c="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Modo">${Object.entries({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }).map(([k, n]) => `<button data-a="tema" data-c="modo" data-v="${k}" aria-pressed="${tema.modo === k}">${n}</button>`).join('')}</div>
       <p class="nota">Vale só para este aparelho. No automático, segue o modo claro ou escuro do celular.</p></section>
+    ${cartaoTranca()}
     ${cartaoLembretes()}
     <section class="cartao"><h2>Google Agenda</h2><p>${E.google.conectado ? 'Conectada. Suas tarefas e as dos dois entram na sua agenda. Com os lembretes acima ligados, o Google não repete o aviso das tarefas.' : 'Conecte para ver suas tarefas também no Google Agenda. Cada um conecta a própria conta.'}</p>
       ${E.google.erro ? `<p class="erro-form">${esc(E.google.erro)}</p>` : ''}
@@ -413,6 +415,8 @@ const novaTarefa = x => formTarefa({ title: '', sphere: 'pessoal', assignee_id: 
 
 // ---------- ações ----------
 const acoes = {
+  'ligar-tranca': async () => { await ligarTranca('Planner da família'); desenhar(); avisar('Face ID ligado neste app') },
+  'desligar-tranca': () => { desligarTranca(); desenhar() },
   aba: b => { E.aba = b.dataset.v; E.comodo = null; desenhar(); scrollTo(0, 0) },
   filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
   mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(E.visao, E.dia, Number(b.dataset.v)); return carregarPeriodo() },
@@ -606,6 +610,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && E.
 let trocandoSenha = false
 async function entrou(u) {
   if (E.eu?.id === u.id) return // o Supabase repete o aviso de login ao voltar para o app
+  await pedirTranca()
+  if (E.eu?.id === u.id) return
   E.eu = u
   const q = new URLSearchParams(location.search)
   if (q.has('state') && (q.has('code') || q.has('error'))) {
@@ -616,9 +622,10 @@ async function entrou(u) {
   try { await recarregar() } catch (e) { E.eu = null; throw e }
   verAvisos().catch(console.warn)
 }
+vigiarTranca(async () => api.sair?.())
 api.aoMudar((ev, u) => {
   if (ev === 'PASSWORD_RECOVERY') { trocandoSenha = true; E.eu = u; return telaEntrar('nova') }
-  if (ev === 'SIGNED_OUT') return location.reload()
+  if (ev === 'SIGNED_OUT') { aoSairDaConta(); return location.reload() }
   if ((ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') && u && !trocandoSenha) entrou(u).catch(erro)
 })
 if ('serviceWorker' in navigator && !api.demo) navigator.serviceWorker.register('sw.js').catch(console.warn)
