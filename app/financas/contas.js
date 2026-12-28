@@ -34,11 +34,11 @@ function foraDoResumo(d) {
   return new Set(fontes.length ? d.banco.filter(b => b.entry_id && b.kind === 'gasto' && fontes.includes(b.source)).map(b => b.entry_id) : [])
 }
 export function resumo(d, m, quem) {
-  const fora = foraDoResumo(d), todos = d.lancamentos.filter(x => x.month === m && visto(quem, x)), l = todos.filter(x => !fora.has(x.id)), de = k => soma(l.filter(x => x.kind === k))
+  const fontes = foraDoResumo(d), todos = d.lancamentos.filter(x => x.month === m && visto(quem, x)), fora = x => x.hidden || fontes.has(x.id), l = todos.filter(x => !fora(x)), de = k => soma(l.filter(x => x.kind === k))
   const entrou = de('entrada'), gastou = de('gasto'), guardou = de('guardar'), cat = {}
   for (const x of l) if (x.kind === 'gasto') cat[x.category] = (cat[x.category] ?? 0) + cent(x.amount)
   const falta = contasDoMes(d, m, quem).filter(c => c.tipo === 'conta' && !c.pago).reduce((t, c) => t + c.valor, 0)
-  return { lista: l, oculto: soma(todos.filter(x => fora.has(x.id))), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, sobrou: entrou - gastou - guardou, falta, categorias: Object.entries(cat).sort((a, b) => b[1] - a[1]) }
+  return { lista: l, oculto: soma(todos.filter(fora)), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, sobrou: entrou - gastou - guardou, falta, categorias: Object.entries(cat).sort((a, b) => b[1] - a[1]) }
 }
 export const fatura = (d, cartao, m) => soma(d.lancamentos.filter(x => x.card_id === cartao && x.month === m))
 export function contasDoMes(d, m, quem = 'tudo') {
@@ -60,7 +60,7 @@ export function grupos(banco) {
   for (const x of banco) if (!x.ignored && !x.entry_id) { const k = x.purchase ?? x.id; g.has(k) ? g.get(k).push(x) : g.set(k, [x]) }
   return [...g.values()].map(l => { l.sort((a, b) => a.part - b.part); return { ...l[0], ids: l.map(x => x.id), quantas: l.length } }).sort((a, b) => b.date.localeCompare(a.date))
 }
-export const parecido = (d, x) => d.lancamentos.find(l => l.kind === x.kind && cent(l.amount) === cent(x.amount) && l.part === x.part && !d.banco.some(b => b.entry_id === l.id)
+export const parecido = (d, x, usados) => d.lancamentos.find(l => !usados?.has(l.id) && l.kind === x.kind && cent(l.amount) === cent(x.amount) && l.part === x.part && !d.banco.some(b => b.entry_id === l.id)
   && (l.bill_id ? l.month === x.month : Math.abs(data(l.date) - data(x.date)) <= 4 * 864e5 + 36e5))
 // O mesmo lugar aparece como "UNIVER* VIDEO" e "UNIVERVIDEO": compara só letras e números.
 export const chave = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -72,13 +72,49 @@ export const eventual = x => x.kind === 'entrada' && /13|decimo|reembolso|cashba
 export const regraDe = (d, x) => (d.regras ?? []).filter(r => r.kind === x.kind && chave(x.title).includes(r.match)).sort((a, b) => b.match.length - a.match.length)[0]
 export const jaLancados = (d, kind, trecho) => { const ids = new Set(d.banco.filter(b => b.entry_id && b.kind === kind && chave(b.title).includes(trecho)).map(b => b.entry_id)); return d.lancamentos.filter(l => ids.has(l.id)) }
 const antes = (d, serve) => { const b = d.banco.filter(b => b.entry_id && serve(b)).sort((a, b) => b.date.localeCompare(a.date))[0]; return b && d.lancamentos.find(e => e.id === b.entry_id) }
+const letras = s => chave(s).replace(/\d/g, '')
 // A regra da pessoa vale mais; depois, a última vez que lançou o mesmo nome; por fim, o palpite do banco.
 export function sugestao(d, x) {
-  const letras = s => chave(s).replace(/\d/g, ''), l = semLoja(x) ? null : antes(d, b => b.kind === x.kind && letras(b.title) === letras(x.title)), r = regraDe(d, x)
+  const l = semLoja(x) ? null : antes(d, b => b.kind === x.kind && letras(b.title) === letras(x.title)), r = regraDe(d, x)
   return { title: l?.title ?? x.title, category: r?.category ?? l?.category ?? x.category, shared: r?.shared ?? l?.shared ?? false, extra: l?.extra ?? eventual(x) }
 }
 // Cada cartão do banco fica ligado ao apelido usado na última vez.
 export function cartaoDe(d, x) {
   const l = antes(d, b => b.source === x.source && b.account === 'cartao'), id = l && d.cartoes.find(c => c.id === l.card_id)?.id
-  return id ?? (d.cartoes.length === 1 && new Set(d.banco.filter(b => b.account === 'cartao').map(b => b.source)).size === 1 ? d.cartoes[0].id : null)
+  // Primeira compra: serve o cartão cujo apelido aparece no nome que o banco dá.
+  const peloNome = d.cartoes.filter(c => chave(c.name).length >= 4 && chave(x.source_name).includes(chave(c.name)))
+  return id ?? (peloNome.length === 1 ? peloNome[0].id : d.cartoes.length === 1 && new Set(d.banco.filter(b => b.account === 'cartao').map(b => b.source)).size === 1 ? d.cartoes[0].id : null)
+}
+// O que lançar sozinho agora. Só fica de fora a compra de um cartão que o app ainda não sabe qual é.
+export function planejar(d) {
+  const usados = new Set(), ligar = [], lancar = []
+  for (const x of grupos(d.banco)) {
+    // O que já foi lançado à mão é ligado, parcela por parcela, em vez de contar duas vezes.
+    const igual = parecido(d, x, usados), par = k => k.id === x.id ? igual : igual.group_id && d.lancamentos.find(e => e.group_id === igual.group_id && e.part === k.part && !usados.has(e.id)), faltam = []
+    for (const k of d.banco.filter(b => x.ids.includes(b.id)).sort((a, b) => a.part - b.part)) {
+      const e = igual && par(k)
+      if (e) { usados.add(e.id); ligar.push({ id: k.id, entry_id: e.id }) } else faltam.push(k.id)
+    }
+    const card_id = x.account === 'cartao' ? cartaoDe(d, x) : null
+    if (faltam.length && (x.account !== 'cartao' || card_id)) lancar.push({ ids: faltam, ...sugestao(d, x), card_id })
+  }
+  return { ligar, lancar }
+}
+// Lançamentos vindos do banco com o mesmo nome e a mesma categoria deste, e as outras parcelas dele.
+export function doMesmoNome(d, e) {
+  const origem = d.banco.find(b => b.entry_id === e.id), nome = origem && !semLoja(origem) && letras(origem.title)
+  const ids = new Set(nome ? d.banco.filter(b => b.entry_id && b.kind === origem.kind && letras(b.title) === nome).map(b => b.entry_id) : [])
+  return d.lancamentos.filter(l => l.id === e.id || (e.group_id && l.group_id === e.group_id) || (ids.has(l.id) && l.category === e.category))
+}
+// O banco não disse a categoria e a pessoa ainda não respondeu. Uma pergunta por nome, das maiores para as menores.
+export function duvidas(d) {
+  const nome = b => b.kind + letras(b.title), respondidos = new Set(d.banco.filter(b => b.answered && !semLoja(b)).map(nome)), g = new Map(), porId = new Map(d.lancamentos.map(l => [l.id, l]))
+  for (const b of d.banco) {
+    const e = b.entry_id && porId.get(b.entry_id)
+    if (!e || e.category !== 'Outros' || e.hidden || e.bill_id || b.answered || d.ligado?.hidden?.includes(b.source)) continue
+    const vago = semLoja(b), k = vago ? b.purchase ?? b.id : nome(b)
+    if (!vago && (respondidos.has(k) || regraDe(d, b))) continue
+    g.has(k) ? g.get(k).lista.push(e) : g.set(k, { chave: k, vago, banco: b, lista: [e] })
+  }
+  return [...g.values()].map(x => ({ ...x, total: soma(x.lista) })).sort((a, b) => a.vago - b.vago || b.total - a.total)
 }

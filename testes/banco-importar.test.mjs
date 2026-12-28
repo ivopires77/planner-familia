@@ -59,7 +59,7 @@ test('compras do banco são só do dono e lançam tudo de uma vez', async () => 
   await assert.rejects(lancar(A, idA), /já foi lançada/)
   assert.equal((await como(B, 'select * from fin_entries')).length, 0)
   await como(A, 'delete from fin_entries where group_id=$1', [e[0].group_id])
-  assert.equal((await como(A, 'select * from fin_bank where entry_id is null')).length, 2)
+  assert.equal((await como(A, 'select * from fin_bank where entry_id is null and ignored')).length, 2) // apagado não volta sozinho
 })
 
 test('ligar o banco: confere o que foi colado', () => {

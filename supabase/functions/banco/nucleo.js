@@ -21,10 +21,12 @@ const distancia = (a, b) => (+a.slice(0, 4) - +b.slice(0, 4)) * 12 + +a.slice(5,
 const limpar = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 const semParcela = s => limpar(s.replace(/\(?\b(parc(ela)?\.?\s*)?\d{1,2}\s*(\/|de)\s*\d{1,2}\)?\s*$/i, '')) || s
 
+const SALARIO = /\bsal[aá]rio\b/i
 // Dinheiro que só troca de lugar: contar isso como gasto somaria tudo duas vezes.
 function motivo(t, cartao) {
   const nome = t.description ?? '', cat = t.category ?? ''
   if (/credit card payment/i.test(cat) || t.operationType === 'PAGAMENTO_FATURA' || /pag(amento|to)?\.?\s*(de\s*|da\s*|do\s*)?(fatura|cart[aã]o)|fatura.*cart[aã]o/i.test(nome) || (cartao && t.type === 'CREDIT' && /pagamento|pagto/i.test(nome))) return 'fatura'
+  if (t.type === 'CREDIT' && SALARIO.test(nome)) return null // salário que chega de uma conta no nome da própria pessoa é renda
   // A Pluggy às vezes chama parcela de empréstimo de transferência própria; essa conta como gasto.
   return /same person transfer|automatic investment/i.test(cat) && !/empr[eé]st|financiam|cons[oó]rcio/i.test(nome) ? 'propria' : null
 }
@@ -84,7 +86,7 @@ export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde, h
     const month = !cartao ? date.slice(0, 7) + '-01' : meses.get(t.id) ?? mesDe(t)
     if (!valor || (cartao ? month < desde.slice(0, 7) + '-01' : date < desde)) return []
     const kind = t.type === 'CREDIT' ? 'entrada' : 'gasto', bruto = limpar(t.description) || 'Sem nome', title = (p ? semParcela(bruto) : bruto).slice(0, 80), reason = motivo(t, cartao)
-    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: categoria(t.category, kind), amount: valor, date, month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
+    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: kind === 'entrada' && SALARIO.test(bruto) ? 'Salário' : categoria(t.category, kind), amount: valor, date, month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
       purchase: p ? [title.toLowerCase(), p[1], compra ?? (juntas ? date : ''), t.accountId].join('|') : null, ignored: !!reason, reason,
       source: t.accountId, source_name: limpar(String(nome).replace(/[\d*.-]{4,}/g, '')).slice(0, 40) || null }] // sem número de conta ou cartão
   })
@@ -129,8 +131,10 @@ export function conciliar(guardadas, recebidas) {
       if (i < 0) { novas.push({ ...campos, ignored }); continue }
       g = sumidas.splice(i, 1)[0]
     }
+    // O motivo para deixar fora sumiu: a compra volta a contar.
+    const voltou = g.ignored && !g.entry_id && !ignored && ['fatura', 'propria', 'estorno'].includes(g.reason) && r.reason !== g.reason
     // A escolha da pessoa de ignorar ou não fica como está, a menos que surja um motivo novo.
-    if (Object.keys(campos).some(k => k === 'amount' ? Number(g[k]) !== r[k] : (g[k] ?? null) !== (r[k] ?? null))) mudar.push({ id: g.id, ...campos, ...ignored && r.reason !== g.reason && !g.entry_id && { ignored } })
+    if (Object.keys(campos).some(k => k === 'amount' ? Number(g[k]) !== r[k] : (g[k] ?? null) !== (r[k] ?? null))) mudar.push({ id: g.id, ...campos, ...ignored && r.reason !== g.reason && !g.entry_id && { ignored }, ...voltou && { ignored: false } })
   }
   return { novas, mudar, apagar: [...apagar, ...sumidas.filter(s => !s.entry_id).map(s => s.id)] }
 }
