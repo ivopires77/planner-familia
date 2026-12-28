@@ -13,7 +13,7 @@ const GASTOS = ['Mercado', 'Casa', 'Filhos', 'Escola', 'Saúde', 'Transporte', '
 // As categorias criadas pela pessoa são as que já estão em uso em algum lugar.
 const categoriasDe = kind => { const base = kind === 'entrada' ? ENTRADAS : GASTOS; return [...base, ...criadas(E, kind).filter(c => !base.includes(c))] }
 const tema = window.tema, app = $('#app'), janela = $('#janela')
-const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', avisos: false, pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], dividas: [], orcamentos: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set(), abertas: new Set() }
+const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', avisos: false, pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], dividas: [], orcamentos: [], parteDividas: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set(), abertas: new Set() }
 
 let relogio
 function avisar(m, erro) {
@@ -153,12 +153,22 @@ function telaCartoes() {
     <button class="largo" data-a="nova" data-v="cartao">+ Cartão</button></div>
     ${max ? `<section class="cartao"><h2>Já comprometido</h2>${prox.map(([x, v]) => medida(nomeMes(x, { month: 'long', year: 'numeric' }), v, max, rs(v))).join('')}</section>` : ''}</div>`
 }
+function cartaoParte({ dividas: p, entradas }) {
+  if (E.quem === 'casa' || E.mes < mesDe(hoje())) return ''
+  const x = E.parteDividas[0], pc = Number(x?.percent ?? 0).toLocaleString('pt-BR')
+  if (!x) return `<section class="cartao"><h2>Para as dívidas</h2><p class="nota">Separe um percentual das entradas do mês. Ele conta no total orçado.</p><button class="largo" data-a="nova" data-v="parte">Escolher percentual</button></section>`
+  const vai = p.destinos.map(d => { const n = d.parts === 1 && d.valor < d.falta ? Math.ceil(d.falta / d.valor) : 0
+    return `<li class="item"><div class="corpo"><b>${esc(d.title)}</b><small>${d.parts > 1 ? `parcela ${d.paid_parts + 1} de ${d.parts}` : `de ${rs(d.falta)}`}${n ? ` · nesse ritmo, ${n} meses` : ''}</small></div><span class="valor">${rs(d.valor)}</span></li>` }).join('')
+  return `<section class="cartao"><h2>Para as dívidas</h2><button class="corpo meta parte" data-a="editar" data-t="parte" data-id="${x.id}"><b>${pc}% das entradas</b><b>${rs(p.valor)}</b></button><p class="nota">${pc}% de ${rs(entradas)}. Já está no total orçado. Toque para mudar.</p>
+    ${vai ? `<p class="nota">Pela ordem do plano, vai para:</p><ul>${vai}</ul>` : ''}${p.resto ? `<p class="nota">${rs(p.resto)} ainda sem destino. As outras dívidas do plano não têm valor combinado.</p>` : ''}<button class="largo" data-a="aba" data-v="planos">Ver plano de dívidas</button></section>`
+}
 function telaOrcamento() {
   const agora = mesDe(hoje()), o = orcamento(E, E.mes, E.quem, agora), base = somarMes(agora, -1), montar = E.ligado && !E.orcamentos.some(x => x.base_month && x.owner_id === E.eu.id)
   const linha = x => `<li class="item"><button class="corpo" data-a="editar" data-t="orcamento" data-id="${x.id}"><b>${esc(x.title)}</b><small>${[x.last_month && (x.last_month === x.first_month ? 'só neste mês' : `até ${nomeMes(x.last_month, { month: 'short', year: 'numeric' })}`), x.base_month && `${x.history.length} ${x.history.length === 1 ? 'compra' : 'compras'} em ${nomeMes(x.base_month)}`, x.note].filter(Boolean).map(t => `${esc(t)} · `).join('')}${dono(x)}</small></button><span class="valor">${rs(cent(x.amount))}</span></li>`
   return `${topo('Orçamento', `${nomeMes(E.mes, { month: 'long', year: 'numeric' })}, planejado e gasto`)}${barraMes()}
     <section class="saldo"><small>${o.sobra < 0 ? 'Falta pelo orçamento' : 'Sobra pelo orçamento'}</small><strong>${rs(o.sobra)}</strong><dl><div><dt>Entradas</dt><dd>${rs(o.entradas)}</dd></div><div><dt>Orçado</dt><dd>${rs(o.orcado)}</dd></div><div><dt>Já gasto</dt><dd>${rs(o.gastou)}</dd></div></dl></section>
     <button class="largo atualizar" data-a="nova" data-v="orcamento">+ Item no orçamento</button>${montar ? `<button class="principal largo conferir" data-a="montar-orcamento" data-v="${base}">Montar com base em ${nomeMes(base)}</button>` : ''}
+    ${cartaoParte(o)}
     <section class="cartao"><h2>Por categoria</h2>${o.categorias.length ? `<p class="nota">Toque na categoria para ver os itens, e no item para editar ou excluir.</p>${o.categorias.map(c => `<details class="orcada" data-categoria="${esc(c.nome)}" ${E.abertas.has(c.nome) ? 'open' : ''}><summary>${medida(c.nome, c.gasto, c.orcado, `${rs(c.gasto)} de ${rs(c.orcado)}`)}</summary><ul>${c.itens.map(linha).join('')}</ul></details>`).join('')}` : '<p class="vazio">Nada no orçamento deste mês.</p>'}</section>
     ${o.fora.length ? `<section class="cartao"><h2>Gasto sem orçamento</h2><p class="nota">Categorias com gasto neste mês e nenhum valor planejado.</p>${porCategoria(o.fora, 'gasto', o.gastou)}</section>` : ''}`
 }
@@ -256,6 +266,7 @@ const formularios = {
     <div class="duplo">${campo('Mês previsto', `<input name="due_month" type="month" value="${x.due_month?.slice(0, 7) ?? ''}">`)}${campo('Dia', `<select name="due_day">${opcoes([['', 'Sem dia certo'], ...Array.from({ length: 31 }, (_, i) => [i + 1, `Dia ${i + 1}`])], x.due_day)}</select>`)}</div>
     ${campo('Ordem no plano', `<input name="position" type="number" inputmode="numeric" min="1" max="999" value="${x.position ?? Math.max(0, ...E.dividas.map(k => k.position)) + 1}" required>`)}
     ${campo('Como pagar', `<input name="how" maxlength="200" value="${esc(x.how)}">`)}${campo('Situação', `<input name="status" maxlength="80" value="${esc(x.status)}">`)}${campo('Nota', `<textarea name="note" rows="3" maxlength="500">${esc(x.note)}</textarea>`)}${casa(x, x.id)}`, x.id && ['fin_debts', 'id', x.id]),
+  parte: x => abrir('Para as dívidas', 'parte', `${oculto(x)}${campo('Percentual das entradas do mês', `<input name="percent" inputmode="decimal" required maxlength="5" value="${x.percent ? Number(x.percent).toLocaleString('pt-BR') : 10}">`)}<p class="nota">Conta sobre as entradas recebidas e previstas do mês. Só você vê.</p>`, x.id && ['fin_debt_share', 'id', x.id, 'Tirar do orçamento']),
   orcamento(x) {
     abrir(x.id ? 'Editar item' : 'Novo item no orçamento', 'orcamento', `${oculto(x)}${texto('O que é?', 'title', x.title)}${valor('Quanto por mês', 'amount', x.amount)}${categorias(categoriasDe('gasto'), x.category)}${repete(x)}
       ${campo('Nota (opcional)', `<input name="note" maxlength="300" value="${esc(x.note)}">`)}${casa(x, x.id)}
@@ -306,7 +317,7 @@ async function lerBanco(aviso) {
   try { await api.banco(); const n = janela.open ? 0 : await recarregar(); if (aviso) avisar(n ? `${n} ${n > 1 ? 'lançamentos novos' : 'lançamento novo'}` : 'Nada novo no banco') } finally { lendo = false }
 }
 const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
-const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes', divida: 'dividas', orcamento: 'orcamentos' }
+const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes', divida: 'dividas', orcamento: 'orcamentos', parte: 'parteDividas' }
 const acoes = {
   detalhe: b => { E.filtro = b.dataset.v; E.aba = 'analitico'; desenhar(); scrollTo(0, 0) },
   aba: b => { E.aba = b.dataset.v; E.filtro = ''; desenhar(); scrollTo(0, 0) },
@@ -415,7 +426,7 @@ const acoes = {
   },
   apagar: async b => {
     if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para apagar'; return }
-    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules', 'fin_incomes', 'fin_debts', 'fin_budget'].includes(b.dataset.t)) sincronizar()
+    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules', 'fin_incomes', 'fin_debts', 'fin_budget', 'fin_debt_share'].includes(b.dataset.t)) sincronizar()
   },
 }
 const reais = c => c / 100, dividir = e => e.shared ? { shared: e.shared.checked } : {}
@@ -477,6 +488,11 @@ const envios = {
     if (due_month && !/^\d{4}-(0[1-9]|1[0-2])-01$/.test(due_month)) throw new Error('Confira o mês. Exemplo: 2027-03')
     await gravar('fin_debts', d.id, { title: d.title.trim(), full_amount: reais(lerValor(d.full_amount)), settle_amount: d.settle_amount.trim() ? reais(lerValor(d.settle_amount)) : null, parts, paid_parts, due_month, due_day: due_month && d.due_day ? Number(d.due_day) : null,
       position: Number(d.position), how: d.how.trim(), status: d.status.trim(), note: d.note.trim(), ...dividir(e) })
+  },
+  parte: async d => {
+    const percent = Number(d.percent.replace('%', '').replace(',', '.'))
+    if (!(percent >= 0.1 && percent <= 100)) throw new Error('Escreva um percentual entre 0,1 e 100')
+    await gravar('fin_debt_share', d.id, { percent: Math.round(percent * 10) / 10 })
   },
   orcamento: async (d, e) => {
     const x = E.orcamentos.find(k => k.id === d.id), ini = x?.first_month ?? E.mes

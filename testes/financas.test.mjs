@@ -133,3 +133,18 @@ test('orçamento: particular só o dono vê, e a base só o servidor grava', asy
   await assert.rejects(como(null, 'select * from fin_budget'), /permission denied/)
   await assert.rejects(como(A, `update fin_budget set base_month='2026-11-01'`), /permission denied/)
 })
+test('orçamento: percentual das entradas vai para as dívidas na ordem do plano', () => {
+  const x = (o = {}) => ({ title: 'x', position: 1, full_amount: 900, settle_amount: 30, parts: 1, paid_parts: 0, shared: false, created_at: '', ...o }), m = '2027-01-01'
+  const d = { cartoes: [], faturas: [], contas: [], banco: [], orcamentos: [], parteDividas: [{ percent: '12.5' }], lancamentos: [{ id: '1', kind: 'entrada', amount: 1000, month: m, category: 'x', shared: false }],
+    dividas: [x({ paid_parts: 1 }), x({ position: 2 }), x({ position: 3, settle_amount: null }), x({ position: 4, settle_amount: 60, parts: 3 }), x({ position: 5, settle_amount: 500 })] }
+  const o = orcamento(d, m, 'tudo')
+  assert.deepEqual([o.dividas.valor, o.orcado, o.sobra, o.dividas.destinos.map(y => [y.position, y.valor])], [12500, 12500, 87500, [[2, 3000], [4, 2000], [5, 7500]]])
+  assert.equal(o.dividas.resto, 0)
+  assert.deepEqual([orcamento(d, m, 'casa').orcado, orcamento(d, m, 'tudo', '2027-02-01').orcado], [0, 0])
+})
+test('percentual das dívidas: um por pessoa, e só ela vê', async () => {
+  await como(A, 'insert into fin_debt_share(percent) values(10)')
+  assert.deepEqual([(await como(A, 'select * from fin_debt_share')).length, (await como(B, 'select * from fin_debt_share')).length], [1, 0])
+  await assert.rejects(como(A, 'insert into fin_debt_share(percent) values(20)'), /duplicate key/)
+  await assert.rejects(como(null, 'select * from fin_debt_share'), /permission denied/)
+})
