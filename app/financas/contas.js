@@ -33,12 +33,26 @@ function foraDoResumo(d) {
   const fontes = d.ligado?.hidden ?? []
   return new Set(fontes.length ? d.banco.filter(b => b.entry_id && b.kind === 'gasto' && fontes.includes(b.source)).map(b => b.entry_id) : [])
 }
-export function resumo(d, m, quem) {
+// Entradas que se repetem e ainda não chegaram neste mês. A que chega pelo banco com o mesmo nome toma o lugar da prevista.
+export function previstas(d, m, quem, agora) {
+  if (m < agora || !d.previsoes?.length) return []
+  const nome = new Map(d.banco.filter(b => b.entry_id).map(b => [b.entry_id, b.title])), usados = new Set()
+  const chegaram = d.lancamentos.filter(x => x.kind === 'entrada' && x.month === m && !x.extra)
+  return [...d.previsoes].sort((a, b) => b.match.length - a.match.length).flatMap(p => {
+    const l = chegaram.filter(x => !usados.has(x.id) && x.owner_id === p.owner_id && [nome.get(x.id), x.title].some(t => chave(t).includes(p.match)))
+    for (const x of l) usados.add(x.id)
+    // Salário varia alguns reais; perto do previsto, já chegou.
+    const v = cent(p.amount), veio = soma(l), falta = veio >= v * .9 ? 0 : v - veio
+    return falta && visto(quem, p) ? [{ id: p.id, title: p.title, category: p.category, shared: p.shared, valor: falta, dia: vencimento(m, p.due_day) }] : []
+  }).sort((a, b) => a.dia.localeCompare(b.dia))
+}
+export function resumo(d, m, quem, agora = m) {
   const fontes = foraDoResumo(d), todos = d.lancamentos.filter(x => x.month === m && visto(quem, x)), fora = x => x.hidden || fontes.has(x.id), l = todos.filter(x => !fora(x)), de = k => soma(l.filter(x => x.kind === k))
-  const entrou = de('entrada'), gastou = de('gasto'), guardou = de('guardar'), cat = {}
-  for (const x of l) if (x.kind === 'gasto') cat[x.category] = (cat[x.category] ?? 0) + cent(x.amount)
+  const entrou = de('entrada'), gastou = de('gasto'), guardou = de('guardar'), cat = {}, vindo = {}, espera = previstas(d, m, quem, agora), previsto = espera.reduce((t, p) => t + p.valor, 0)
+  for (const x of l) if (x.kind !== 'guardar') { const c = x.kind === 'gasto' ? cat : vindo; c[x.category] = (c[x.category] ?? 0) + cent(x.amount) }
+  const maiores = c => Object.entries(c).sort((a, b) => b[1] - a[1])
   const falta = contasDoMes(d, m, quem).filter(c => c.tipo === 'conta' && !c.pago).reduce((t, c) => t + c.valor, 0)
-  return { lista: l, oculto: soma(todos.filter(fora)), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, sobrou: entrou - gastou - guardou, falta, categorias: Object.entries(cat).sort((a, b) => b[1] - a[1]) }
+  return { lista: l, oculto: soma(todos.filter(fora)), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, previstas: espera, previsto, sobrou: entrou + previsto - gastou - guardou, falta, categorias: maiores(cat), entradas: maiores(vindo) }
 }
 export const fatura = (d, cartao, m) => soma(d.lancamentos.filter(x => x.card_id === cartao && x.month === m))
 export function contasDoMes(d, m, quem = 'tudo') {
