@@ -35,3 +35,14 @@ export function mover(visao, dia, n) {
   const d = data(dia), ultimo = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate()
   return iso(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), ultimo)))
 }
+// ---------- metas da casa ----------
+export const concluida = m => m.done || (!!m.target_value && Number(m.current_value) >= Number(m.target_value))
+// Junta as metas por cômodo, na ordem em que foram criadas. O que já foi feito em anos anteriores sai da tela.
+export function comodos(metas, ano) {
+  const r = new Map()
+  for (const m of metas) if (m.room && (m.year >= ano || !concluida(m))) r.set(m.room, [...r.get(m.room) ?? [], m])
+  return [...r].map(([nome, itens]) => ({ nome, itens, feitas: itens.filter(concluida).length }))
+}
+// "Trocar as toalhas (2x na semana)" vira título e detalhe.
+export const partes = t => { const p = t.match(/^(.+?)\s*\((.+)\)$/); return p ? [p[1], p[2]] : [t, ''] }
+export const diasAte = (dia, ref = hoje()) => Math.round((data(dia) - data(ref)) / 864e5)
