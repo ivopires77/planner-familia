@@ -141,3 +141,8 @@ export function duvidas(d) {
   }
   return [...g.values()].map(x => ({ ...x, total: soma(x.lista) })).sort((a, b) => a.vago - b.vago || b.total - a.total)
 }
+// Categorias em uso, para oferecer nas listas também as que a pessoa criou.
+export function criadas(d, kind) {
+  const l = kind === 'entrada' ? d.previsoes : [...d.contas, ...d.limites], usadas = [...d.lancamentos, ...d.regras].filter(x => x.kind === kind)
+  return [...new Set([...l, ...usadas].map(x => x.category))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+}
