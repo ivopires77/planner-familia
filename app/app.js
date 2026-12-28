@@ -1,5 +1,5 @@
 import { api } from './dados.js'
-import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, doPeriodo, adiar } from './datas.js'
+import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, doPeriodo, adiar, repeticoes, ateSugerido } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -12,7 +12,7 @@ const TRABALHOS = { rotina: 'Rotina', organizar: 'Organizar', limpeza: 'Limpeza'
 const HORIZONTES = { semana: 'Semana', casa: 'Casa', mes: 'Mês', ano: 'Ano', longo: 'Longo prazo' }
 const app = $('#app'), janela = $('#janela')
 
-const E = { eu: null, aba: 'semana', filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null, refMeta: hoje(),
+const E = { eu: null, aba: 'semana', avisos: false, filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null, refMeta: hoje(),
   familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
 
 try { const v = localStorage.getItem('agenda-visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa no mês */ }
@@ -250,12 +250,23 @@ function telaFilhos() {
     }).join('')}
     <button class="principal largo" data-a="filho">Adicionar filho</button>`
 }
+const podeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+const cartaoLembretes = () => `<section class="cartao"><h2>Lembretes no celular</h2>${E.avisos ? '<p>Ligados neste aparelho. Você é avisado antes de cada atividade e, às 21h, do que ficou sem fazer no dia.</p><button class="largo" data-a="parar-avisos">Desligar neste aparelho</button>'
+  : podeAvisar() ? '<p>Receba um aviso antes de cada atividade e, às 21h, um lembrete do que ficou sem fazer no dia.</p><button class="principal largo" data-a="avisos">Ligar lembretes</button>'
+  : '<p>No iPhone, os lembretes só funcionam com o app na Tela de Início. No Safari, toque em Compartilhar e em “Adicionar à Tela de Início”. Depois abra o Planner pelo ícone e volte aqui.</p>'}</section>`
+async function verAvisos() {
+  if (api.demo || !podeAvisar() || Notification.permission !== 'granted') return
+  const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+  E.avisos = !!s && (await api.lembretes({ acao: 'estado', endpoint: s.endpoint })).ligado
+  if (E.aba === 'ajustes') desenhar()
+}
 function telaAjustes() {
   return `${topo('Ajustes', esc(E.familia.name))}
     <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-c="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Modo">${Object.entries({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }).map(([k, n]) => `<button data-a="tema" data-c="modo" data-v="${k}" aria-pressed="${tema.modo === k}">${n}</button>`).join('')}</div>
       <p class="nota">Vale só para este aparelho. No automático, segue o modo claro ou escuro do celular.</p></section>
-    <section class="cartao"><h2>Google Agenda</h2><p>${E.google.conectado ? 'Conectada. Suas tarefas e as dos dois entram na sua agenda, com aviso no celular.' : 'Conecte para receber os avisos no iPhone. Cada um conecta a própria conta.'}</p>
+    ${cartaoLembretes()}
+    <section class="cartao"><h2>Google Agenda</h2><p>${E.google.conectado ? 'Conectada. Suas tarefas e as dos dois entram na sua agenda. Com os lembretes acima ligados, o Google não repete o aviso das tarefas.' : 'Conecte para ver suas tarefas também no Google Agenda. Cada um conecta a própria conta.'}</p>
       ${E.google.erro ? `<p class="erro-form">${esc(E.google.erro)}</p>` : ''}
       ${E.google.conectado ? '<div class="acoes"><button data-a="sincronizar">Atualizar agora</button><button data-a="desconectar">Desconectar</button></div>' : '<button class="principal" data-a="conectar">Conectar Google Agenda</button>'}
       <p class="nota">Itens privados também vão para a sua agenda. Se você compartilha sua agenda do Google com alguém que pode editá-la, essa pessoa consegue vê-los por lá.</p></section>
@@ -287,7 +298,7 @@ const campo = (n, html) => `<label>${n}${html}</label>`
 function abrir(titulo, form, corpo, { apagar, travado, fim = '' } = {}) {
   janela.innerHTML = `<form data-f="${form}"><h2>${titulo}<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2>
     ${travado ? '<p class="nota">Só quem criou pode alterar este item.</p>' : ''}<fieldset ${travado ? 'disabled' : ''}>${corpo}
-    <p class="erro-form" role="alert" hidden></p>${travado ? '' : `<button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-id="${apagar[1]}">Apagar</button>` : ''}`}${fim}</fieldset></form>`
+    <p class="erro-form" role="alert" hidden></p>${travado ? '' : `<button class="principal largo">Salvar</button>${apagar ? `<button type="button" class="perigo largo" data-a="apagar" data-t="${apagar[0]}" data-id="${apagar[1]}">${apagar[2] ?? 'Apagar'}</button>` : ''}`}${fim}</fieldset></form>`
   if (!janela.open) janela.showModal()
   ajustarForm()
 }
@@ -319,19 +330,22 @@ function formTarefa(t) {
   const metas = E.metas.filter(m => !m.done || m.id === t.goal_id)
   abrir(t.id ? 'Tarefa' : 'Nova tarefa', 'tarefa', `<input type="hidden" name="id" value="${esc(t.id)}"><input type="hidden" name="date" value="${t.date ?? ''}"><div data-calendario hidden></div><div data-resto>
     ${campo('O que é?', `<input name="title" maxlength="200" value="${esc(t.title)}" required>`)}
-    <div class="duplo"><div class="campo">Dia<button type="button" class="dia-escolhido" data-a="trocar-dia">${t.date ? diaPorExtenso(t.date) : ''}</button></div>${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', t.sphere)}${op('profissional', 'Profissional', t.sphere)}</select>`)}</div>
+    <div class="duplo"><div class="campo">Dia<button type="button" class="dia-escolhido" data-a="trocar-dia">${t.date ? diaPorExtenso(t.date) : ''}</button></div>${t.id ? '' : campo('Repetir', `<select name="repetir">${op('', 'Não repetir')}${op('dia', 'Todo dia')}${op('semana', 'Toda semana')}${op('mes', 'Todo mês')}</select>`)}</div>
+    ${t.id ? '' : `<div data-ate>${campo('Repetir até', '<input name="ate" type="date">')}<p class="nota" data-vezes></p></div>`}
     <div class="duplo">${campo('Começa', `<input name="start_time" type="time" value="${t.start_time?.slice(0, 5) ?? ''}">`)}${campo('Termina (opcional)', `<input name="end_time" type="time" value="${t.end_time?.slice(0, 5) ?? ''}">`)}</div>
     <p class="erro-form" data-fim-errado hidden>O término precisa ser depois do início. Corrija ou apague o horário.</p>
+    ${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', t.sphere)}${op('profissional', 'Profissional', t.sphere)}</select>`)}
     ${campo('Quem faz', `<select name="assignee_id">${op('', 'Os dois', t.assignee_id)}${E.pessoas.map(p => op(p.user_id, p.user_id === E.eu.id ? `${p.name} (eu)` : p.name, t.assignee_id)).join('')}</select>`)}
     ${campo('Avisar no celular', `<select name="remind_min">${[['', 'Não avisar'], [0, 'Na hora'], [10, '10 minutos antes'], [30, '30 minutos antes'], [60, '1 hora antes'], [1440, '1 dia antes']].map(([v, n]) => op(v, n, t.remind_min)).join('')}</select>`)}
     <p class="nota" data-semhora>Sem horário, o aviso chega às 20h do dia anterior.</p>
     ${campo('Meta', `<select name="goal_id">${op('', 'Nenhuma', t.goal_id)}${metas.map(m => op(m.id, nomeMeta(m), t.goal_id)).join('')}</select>`)}
     ${E.filhos.length ? campo('Filho', `<select name="child_id">${op('', 'Nenhum', t.child_id)}${E.filhos.map(f => op(f.id, f.name, t.child_id)).join('')}</select>`) : ''}
-    ${t.id ? '' : campo('Repetir', `<select name="repetir">${op(1, 'Não repetir')}${op(4, 'Toda semana, por 4 semanas')}${op(12, 'Toda semana, por 12 semanas')}</select>`)}
     ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(t.notes)}</textarea>`)}
     ${!t.id || t.owner_id === E.eu.id ? `<label class="chave"><input type="checkbox" name="private" ${t.private ? 'checked' : ''}><span>Privado<small>Só você vê</small></span></label>
-    <label class="chave" data-ocupado><input type="checkbox" name="show_busy" ${t.show_busy ? 'checked' : ''}><span>Mostrar como "Ocupado"<small>A outra pessoa vê só o horário</small></span></label>` : ''}`,
-    { apagar: t.id && ['tasks', t.id], travado: t.id && !podeTarefa(t), fim: '</div>' })
+    <label class="chave" data-ocupado><input type="checkbox" name="show_busy" ${t.show_busy ? 'checked' : ''}><span>Mostrar como "Ocupado"<small>A outra pessoa vê só o horário</small></span></label>` : ''}
+    ${t.series_id ? '<label class="chave"><input type="checkbox" name="proximas"><span>Mudar também as próximas<small>O dia de cada uma continua o mesmo</small></span></label>' : ''}`,
+    { apagar: t.id && ['tasks', t.id, t.series_id && 'Apagar só esta'], travado: t.id && !podeTarefa(t),
+      fim: `${t.series_id && podeTarefa(t) ? `<button type="button" class="perigo largo" data-a="apagar-serie" data-id="${t.id}">Apagar esta e as próximas</button>` : ''}</div>` })
   if (!t.date) abrirCalendario(E.aba === 'semana' ? E.dia : hoje())
 }
 function formMeta(m) {
@@ -379,6 +393,14 @@ function ajustarForm() {
     mostrar('[data-fim-errado]', e.end_time.value && e.end_time.value <= e.start_time.value)
     mostrar('[data-ocupado]', e.private?.checked && e.start_time.value)
     mostrar('[data-semhora]', !e.start_time.value && e.remind_min.value !== '')
+    if (e.repetir) {
+      const cada = e.repetir.value, dia = e.date.value
+      if (cada && dia && (f.dataset.cada !== cada || f.dataset.dia !== dia)) e.ate.value = ateSugerido(dia, cada)
+      Object.assign(f.dataset, { cada, dia }); e.ate.min = dia; if (dia) e.ate.max = mover('mes', dia, 12)
+      const vezes = cada && dia && e.ate.value && e.ate.value <= e.ate.max ? repeticoes(dia, cada, e.ate.value).length : 0
+      mostrar('[data-ate]', cada); mostrar('[data-vezes]', vezes)
+      $('[data-vezes]', f).textContent = `Já marca ${vezes} ${vezes === 1 ? 'dia' : 'dias'} na agenda.`
+    }
   }
   if (f.dataset.f === 'meta') {
     mostrar('[data-privado]', e.area.value === 'pessoal'); mostrar('[data-filho]', e.area.value === 'filhos'); const h = e.horizon.value, casa = h === 'casa', curta = h === 'semana' || h === 'mes'
@@ -387,7 +409,7 @@ function ajustarForm() {
     mostrar('[data-compra]', casa && e.kind.value === 'comprar' && !e.target_value.value)
   }
 }
-const novaTarefa = x => formTarefa({ title: '', sphere: 'pessoal', assignee_id: E.eu.id, notes: '', ...x })
+const novaTarefa = x => formTarefa({ title: '', sphere: 'pessoal', assignee_id: E.eu.id, notes: '', remind_min: 30, ...x })
 
 // ---------- ações ----------
 const acoes = {
@@ -415,7 +437,7 @@ const acoes = {
   'dia-tarefa': b => {
     const e = $('form', janela).elements, botao = $('[data-a="trocar-dia"]', janela)
     e.date.value = b.dataset.v; botao.textContent = diaPorExtenso(b.dataset.v)
-    $('[data-calendario]', janela).hidden = true; $('[data-resto]', janela).hidden = false
+    $('[data-calendario]', janela).hidden = true; $('[data-resto]', janela).hidden = false; ajustarForm()
     janela.scrollTop = 0; (e.title.value ? botao : e.title).focus()
   },
   tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),
@@ -453,6 +475,25 @@ const acoes = {
   apagar: async b => {
     if (!confirm({ tasks: 'Apagar esta tarefa? Não dá para desfazer.', lists: 'Apagar a lista e todos os itens dela? Não dá para desfazer.', list_items: 'Apagar este item?' }[b.dataset.t] ?? 'Apagar? As tarefas ligadas continuam no planner. Não dá para desfazer.')) return
     await api.apagar(b.dataset.t, b.dataset.id); janela.close(); await recarregar(); if (b.dataset.t === 'tasks') sincronizar()
+  },
+  'apagar-serie': async b => {
+    const t = E.tarefas.find(x => x.id === b.dataset.id)
+    if (!confirm('Apagar esta tarefa e todas as próximas da repetição? Não dá para desfazer.')) return
+    await api.apagarSerie(t.series_id, t.date); janela.close(); await recarregar(); sincronizar()
+  },
+  avisos: async () => {
+    // O iPhone só mostra o pedido se ele vier direto do toque.
+    if (await Notification.requestPermission() !== 'granted') throw new Error('Os avisos estão bloqueados. Libere nos Ajustes do celular, em Notificações, Planner.')
+    const { chave } = await api.lembretes({ acao: 'chave' }), reg = await navigator.serviceWorker.ready
+    const bytes = Uint8Array.from(atob(chave.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))
+    const sub = await reg.pushManager.getSubscription() ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes })
+    const r = await api.lembretes({ acao: 'ligar', sub: sub.toJSON() })
+    E.avisos = true; desenhar(); sincronizar(); avisar(r.avisos ? 'Lembretes ligados. Mandei um de teste.' : 'Lembretes ligados, mas o teste não chegou.', !r.avisos)
+  },
+  'parar-avisos': async () => {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+    if (sub) await api.lembretes({ acao: 'desligar', endpoint: sub.endpoint })
+    E.avisos = false; desenhar(); sincronizar(); avisar('Lembretes desligados neste aparelho')
   },
   nome: () => abrir('Meu nome', 'nome', campo('Nome', `<input name="name" maxlength="40" value="${esc(pessoa(E.eu.id))}" required>`)),
   conectar: async () => { location.href = (await api.agenda({ acao: 'conectar', fuso: Intl.DateTimeFormat().resolvedOptions().timeZone })).url },
@@ -508,8 +549,15 @@ const envios = {
     const t = { title: d.title.trim(), date: d.date, sphere: d.sphere, start_time: nulo(d.start_time), end_time: nulo(d.end_time), remind_min: d.remind_min === '' ? null : Number(d.remind_min),
       assignee_id: privado ? E.eu.id : nulo(d.assignee_id), goal_id: nulo(d.goal_id), child_id: nulo(d.child_id), notes: d.notes, private: privado, show_busy: privado && !!d.start_time && !!e.show_busy?.checked }
     if (t.end_time && t.end_time <= t.start_time) throw new Error('O horário de término precisa ser depois do início')
-    if (d.id) await api.salvar('tasks', { id: d.id, ...t })
-    else await api.inserirVarios('tasks', Array.from({ length: Number(d.repetir) }, (_, i) => ({ ...t, date: somar(t.date, i * 7) })))
+    if (d.id) {
+      const antes = E.tarefas.find(x => x.id === d.id), { date, ...campos } = t
+      await api.salvar('tasks', { id: d.id, ...t })
+      if (d.proximas) await api.salvarSerie(antes.series_id, antes.date, campos)
+    } else {
+      if (d.repetir && !(d.ate >= d.date && d.ate <= mover('mes', d.date, 12))) throw new Error('Escolha até quando repetir, no máximo 1 ano')
+      const dias = repeticoes(t.date, d.repetir, d.ate), series_id = dias.length > 1 ? crypto.randomUUID() : null
+      await api.inserirVarios('tasks', dias.map(date => ({ ...t, date, series_id })))
+    }
     janela.close(); await recarregar(); sincronizar()
   },
   meta: async (d, e) => {
@@ -566,6 +614,7 @@ async function entrou(u) {
     else avisar('A conexão com o Google foi cancelada', true)
   }
   try { await recarregar() } catch (e) { E.eu = null; throw e }
+  verAvisos().catch(console.warn)
 }
 api.aoMudar((ev, u) => {
   if (ev === 'PASSWORD_RECOVERY') { trocandoSenha = true; E.eu = u; return telaEntrar('nova') }
