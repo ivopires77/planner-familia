@@ -1,5 +1,6 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
+import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from '../tranca.js'
 import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, planoDeDividas, orcamento, doMesmoNome, duvidas, criadas, semLoja, pedaco, chave, jaLancados } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
@@ -204,6 +205,7 @@ const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join
     ${E.ligado && !E.ligado.slot ? '<div class="acoes"><button data-a="ligar-banco">Trocar chaves</button><button data-a="desligar-banco">Desligar banco</button></div><p class="nota">Desligar apaga as chaves e a lista vinda do banco. O que você já lançou continua.</p>' : ''}</section>
   ${fontesDoBanco().length ? `<section class="cartao"><h2>O que entra no Resumo</h2><p class="nota">Desmarcado, os gastos lançados desta conta ou cartão saem do Resumo e do “Faltou no mês”. Nada é apagado, e eles continuam em Contas, Cartões e Planos.</p>${fontesDoBanco().map(([id, nome]) => `<label class="chave"><input type="checkbox" data-fonte="${esc(id)}" ${E.ligado.hidden?.includes(id) ? '' : 'checked'}><span>${esc(nome)}</span></label>`).join('')}</section>` : ''}
   ${E.regras.length ? `<section class="cartao"><h2>Regras por nome</h2><p class="nota">Valem para o que vem do banco.</p><ul>${E.regras.map(r => `<li class="item"><div class="corpo"><b>${esc(r.match)}</b><small>${r.kind === 'entrada' ? 'Entrada' : 'Gasto'} · ${esc(r.category)}${r.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}</small></div><button data-a="apagar" data-t="fin_rules" data-c="id" data-id="${r.id}">Apagar</button></li>`).join('')}</ul></section>` : ''}
+  ${cartaoTranca()}
   ${cartaoAvisos()}
   <section class="cartao"><h2>Avisos de vencimento</h2><p>Chegam pelo Google Agenda, às 9h. Cada um precisa ter conectado a própria agenda no planner.</p><a class="botao" href="../">Abrir o planner</a></section>
   <button class="perigo largo" data-a="sair">Sair da conta</button>`
@@ -319,6 +321,8 @@ async function lerBanco(aviso) {
 const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
 const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes', divida: 'dividas', orcamento: 'orcamentos', parte: 'parteDividas' }
 const acoes = {
+  'ligar-tranca': async () => { await ligarTranca('Finanças da casa'); desenhar(); avisar('Face ID ligado neste app') },
+  'desligar-tranca': () => { desligarTranca(); desenhar() },
   detalhe: b => { E.filtro = b.dataset.v; E.aba = 'analitico'; desenhar(); scrollTo(0, 0) },
   aba: b => { E.aba = b.dataset.v; E.filtro = ''; desenhar(); scrollTo(0, 0) },
   ver: b => { E[b.dataset.k] = b.dataset.v; desenhar() },
@@ -556,13 +560,16 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && E.
 // ---------- início ----------
 async function entrou(u) {
   if (E.eu?.id === u.id) return
+  await pedirTranca()
+  if (E.eu?.id === u.id) return
   E.eu = u
   try { await recarregar() } catch (e) { E.eu = null; throw e }
   lerSeVelho()
   if (podeAvisar() && !api.demo && Notification.permission === 'granted') navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { E.avisos = !!s; if (E.aba === 'ajustes') desenhar() }).catch(console.warn)
 }
+vigiarTranca(async () => api.sair?.())
 api.aoMudar((ev, u) => {
-  if (ev === 'SIGNED_OUT') return location.reload()
+  if (ev === 'SIGNED_OUT') { aoSairDaConta(); return location.reload() }
   if ((ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') && u) entrou(u).catch(erro)
 })
 if ('serviceWorker' in navigator && !api.demo) navigator.serviceWorker.register('../sw.js').catch(console.warn)
