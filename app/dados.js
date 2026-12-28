@@ -82,7 +82,8 @@ function demonstracao() {
   const s = segunda(hoje()), ano = Number(hoje().slice(0, 4))
   let eu = 'p1', n = 100
   const T = (id, title, dia, x = {}) => ({ id, title, date: somar(s, dia), owner_id: 'p1', assignee_id: null, sphere: 'pessoal', start_time: null, end_time: null, remind_min: null, goal_id: null, child_id: null, done: false, private: false, show_busy: false, notes: '', ...x })
-  const M = (id, title, area, x = {}) => ({ id, title, area, owner_id: 'p1', sphere: 'pessoal', horizon: 'ano', year: ano, parent_id: null, child_id: null, target_value: null, current_value: 0, unit: '', done: false, private: false, notes: '', ...x })
+  const M = (id, title, area, x = {}) => ({ id, title, area, owner_id: 'p1', sphere: 'pessoal', horizon: 'ano', year: ano, parent_id: null, child_id: null, target_value: null, current_value: 0, unit: '', room: '', kind: 'organizar', due: null, done: false, private: false, notes: '', ...x })
+  const K = (id, room, title, kind, x = {}) => M(id, title, 'familia', { room, kind, due: somar(hoje(), 35), ...x })
   const b = {
     familia: { id: 'f', name: 'Nossa família', invite_code: 'DEMONSTRACAO' },
     pessoas: [{ user_id: 'p1', name: 'Pessoa 1' }, { user_id: 'p2', name: 'Pessoa 2' }],
@@ -95,6 +96,10 @@ function demonstracao() {
       M('m5', 'Curso de especialização', 'pessoal', { owner_id: 'p2', sphere: 'profissional', target_value: 8, current_value: 3, unit: 'módulos' }),
       M('m6', 'Ler uma história toda noite', 'filhos', { child_id: 'c1' }),
       M('m7', 'Festa surpresa', 'pessoal', { private: true }),
+      K('k1', 'Banheiro', 'Trocar as toalhas (2x na semana)', 'organizar', { target_value: 10, current_value: 9, unit: 'vezes' }),
+      K('k2', 'Banheiro', 'Colocar um difusor', 'comprar', { done: true }), K('k3', 'Banheiro', 'Limpar o box', 'limpeza'),
+      K('k4', 'Cozinha', 'Organizar os temperos', 'organizar'), K('k5', 'Cozinha', 'Limpar a geladeira', 'limpeza', { done: true }),
+      K('k6', 'Sala de estar e jantar', 'Lavar a cortina', 'limpeza', { done: true }), K('k7', 'Quarto 2', 'Faxina', 'limpeza'),
     ],
     tasks: [
       T('t1', 'Treino de corrida', 0, { assignee_id: 'p1', start_time: '06:30', end_time: '07:15', goal_id: 'm4', done: true }),

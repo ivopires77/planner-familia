@@ -1,5 +1,5 @@
 import { api } from './dados.js'
-import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover } from './datas.js'
+import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -8,9 +8,10 @@ const num = v => Number(v).toLocaleString('pt-BR')
 const CORES = { azul: ['Azul', '#3450b2'], verde: ['Verde', '#2f6b4f'], roxo: ['Roxo', '#6b45b0'], rosa: ['Rosa', '#ad376c'], ambar: ['Âmbar', '#d9962b'] }
 const tema = window.tema
 const AREAS = { pessoal: 'Pessoal', casal: 'Casal', familia: 'Família', filhos: 'Filhos' }
+const TRABALHOS = { rotina: 'Rotina', organizar: 'Organizar', limpeza: 'Limpeza', comprar: 'Comprar' }
 const app = $('#app'), janela = $('#janela')
 
-const E = { eu: null, aba: 'semana', filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: 'ano',
+const E = { eu: null, aba: 'semana', filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null,
   familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
 
 try { const v = localStorage.getItem('agenda-visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa no mês */ }
@@ -18,6 +19,7 @@ try { const v = localStorage.getItem('agenda-visao'); if (['dia', 'semana', 'mes
 const pessoa = id => id ? E.pessoas.find(p => p.user_id === id)?.name ?? 'Alguém' : 'Os dois'
 const cor = id => id ? `p${E.pessoas.findIndex(p => p.user_id === id) + 1}` : 'p0'
 const podeMeta = m => m.owner_id === E.eu.id || m.area !== 'pessoal'
+const nomeMeta = m => m.room ? `${m.room}: ${m.title}` : m.title
 const podeTarefa = t => t.owner_id === E.eu.id || (!t.private && (!t.assignee_id || t.assignee_id === E.eu.id))
 
 let relogio
@@ -76,6 +78,13 @@ const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   metas: '<path d="M5 21V4M5 5h13l-3 4 3 4H5"/>', filhos: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
   listas: '<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/>',
   filtro: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', mais: '<path d="M12 5v14M5 12h14"/>',
+  voltar: '<path d="M15 6l-6 6 6 6"/>', casa: '<path d="M4 11l8-7 8 7M6 10v10h12V10"/>',
+  banheiro: '<path d="M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM7 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2"/>',
+  cozinha: '<path d="M5 10h14v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM3 12h2M19 12h2M9 7V4M12 7V4M15 7V4"/>',
+  quarto: '<path d="M3 19V6M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-8v5M6.5 12.5h.01"/>',
+  sala: '<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v6H3zM6 18v2M18 18v2"/>',
+  porta: '<path d="M6 21V4h12v17M3 21h18M14.5 12.5h.01"/>',
+  lavanderia: '<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="13" r="4.5"/><path d="M8 6.5h.01M11 6.5h.01"/>',
   ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.12l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0-1.17-2.8H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.12-2.9l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 2.8-1.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.9 1.12l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.17 2.8H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   lixeira: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
@@ -111,7 +120,7 @@ const noDia = (g, d) => g.dia_todo ? g.inicio <= d && d < g.fim : iso(new Date(g
 const hora = t => t.start_time ? t.start_time.slice(0, 5) + (t.end_time ? `–${t.end_time.slice(0, 5)}` : '') : ''
 function linhaTarefa(t) {
   const filho = E.filhos.find(f => f.id === t.child_id), meta = E.metas.find(m => m.id === t.goal_id), pode = podeTarefa(t)
-  const d = [hora(t), pessoa(t.assignee_id), t.sphere === 'profissional' ? 'Trabalho' : '', filho?.name, meta && `Meta: ${meta.title}`].filter(Boolean)
+  const d = [hora(t), pessoa(t.assignee_id), t.sphere === 'profissional' ? 'Trabalho' : '', filho?.name, meta && `Meta: ${nomeMeta(meta)}`].filter(Boolean)
   return `<li class="item ${cor(t.assignee_id)} ${t.done ? 'feita' : ''}"><input type="checkbox" data-a="feita" data-id="${t.id}" ${t.done ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Concluir ${esc(t.title)}">
     <button class="corpo" data-a="tarefa" data-id="${t.id}"><b>${esc(t.title)}${t.private ? icone('cadeado') : ''}</b><small>${esc(d.join(' · '))}</small></button></li>`
 }
@@ -126,10 +135,33 @@ function cartaoMeta(m) {
     <span class="barra"><i style="width:${p}%"></i></span><small class="linha"><span>${m.done ? 'Conquistada!' : esc(v)}</span><span>${p}%</span></small>${pai ? `<small>Faz parte de: ${esc(pai.title)}</small>` : ''}</button>
     <button class="passo" data-a="passo" data-id="${m.id}">+ Pôr na semana</button></li>`
 }
+// O desenho do quadro vem do nome que a pessoa deu ao cômodo.
+const desenhoDe = n => [[/banheiro|lavabo/i, 'banheiro'], [/cozinha|copa/i, 'cozinha'], [/quarto|su[ií]te|closet/i, 'quarto'], [/sala/i, 'sala'], [/lavanderia/i, 'lavanderia'], [/frente|varanda|quintal|garagem|[áa]rea/i, 'porta']].find(([r]) => r.test(n))?.[1] ?? 'casa'
+const abasMetas = () => `<div class="barra-topo">${filtro('horizonte', { casa: 'Da casa', ano: 'Do ano', longo: 'Longo prazo' })}</div>`
+function linhaCasa(m) {
+  const [nome, detalhe] = partes(m.title), pode = podeMeta(m), feita = concluida(m)
+  const corpo = extra => `<button class="corpo" data-a="meta" data-id="${m.id}"><b>${esc(nome)}${m.private ? icone('cadeado') : ''}</b>${extra}</button>`
+  if (!m.target_value) return `<li class="item casa ${feita ? 'feita' : ''}"><input type="checkbox" data-a="meta-feita" data-id="${m.id}" ${feita ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Concluir ${esc(nome)}">${corpo(detalhe ? `<small>${esc(detalhe)}</small>` : '')}</li>`
+  return `<li class="item casa ${feita ? 'feita' : ''}">${corpo(`<small>${esc([detalhe, `${num(m.current_value)} de ${num(m.target_value)}`].filter(Boolean).join(' · '))}</small><span class="barra"><i style="width:${progresso(m, [])}%"></i></span>`)}
+    <button class="mais-um" data-a="mais-um" data-id="${m.id}" ${pode && !feita ? '' : 'disabled'} aria-label="${feita ? 'Completo' : 'Somar 1 em'} ${esc(nome)}">${feita ? '✓' : '+1'}</button></li>`
+}
+function telaCasa() {
+  const cs = comodos(E.metas, Number(hoje().slice(0, 4))), c = cs.find(x => x.nome === E.comodo), nova = '<button class="principal largo" data-a="nova-meta">Criar meta</button>'
+  if (c) return `<header><div class="com-volta"><button data-a="comodo" aria-label="Voltar para os cômodos">${icone('voltar')}</button><div><h1>${esc(c.nome)}</h1><p>${c.feitas} de ${c.itens.length} ${c.feitas === 1 ? 'feita' : 'feitas'}</p></div></div></header>
+    ${Object.entries(TRABALHOS).map(([k, n]) => [n, c.itens.filter(m => (m.target_value ? 'rotina' : m.kind) === k)]).filter(([, l]) => l.length).map(([n, l]) => `<section class="cartao trabalho"><h2>${n}</h2><ul>${l.map(linhaCasa).join('')}</ul></section>`).join('')}${nova}`
+  const todas = cs.flatMap(x => x.itens), feitas = cs.reduce((n, x) => n + x.feitas, 0), limite = todas.map(m => m.due).filter(Boolean).sort().at(-1), dias = limite && diasAte(limite)
+  return `${topo('Metas da casa', cs.length ? `${cs.length} ${cs.length > 1 ? 'cômodos' : 'cômodo'}` : '')}${abasMetas()}
+    ${cs.length ? `<section class="geral"><p><b>${limite ? `Casa até ${fmt(limite, { day: '2-digit', month: '2-digit' })}` : 'Casa toda'}</b><b>${feitas} de ${todas.length}</b></p><span class="barra"><i style="width:${Math.round(feitas / todas.length * 100)}%"></i></span>
+      ${limite ? `<small>${dias > 1 ? `Faltam ${dias} dias` : dias === 1 ? 'Falta 1 dia' : dias === 0 ? 'O prazo é hoje' : 'O prazo já passou'}</small>` : ''}</section>
+    <div class="quadros">${cs.map(x => { const f = x.itens.length - x.feitas; return `<button data-a="comodo" data-v="${esc(x.nome)}"><span class="anel" style="--p:${Math.round(x.feitas / x.itens.length * 100)}%"><span>${icone(desenhoDe(x.nome))}</span></span><b>${esc(x.nome)}</b><small>${f ? `${f > 1 ? 'Faltam' : 'Falta'} ${f}` : 'Tudo pronto'}</small></button>` }).join('')}</div>`
+      : '<p class="vazio grande">Nenhuma meta da casa ainda. Crie uma e escolha o cômodo.</p>'}${nova}`
+}
 function telaMetas() {
-  const l = E.metas.filter(m => m.horizon === E.horizonte && (E.horizonte === 'longo' || m.year === E.ano) && (E.area === 'todas' || m.area === E.area) && (E.esfera === 'tudo' || m.sphere === E.esfera))
+  E.horizonte ??= E.metas.some(m => m.room) ? 'casa' : 'ano'
+  if (E.horizonte === 'casa') return telaCasa()
+  const l = E.metas.filter(m => !m.room && m.horizon === E.horizonte && (E.horizonte === 'longo' || m.year === E.ano) && (E.area === 'todas' || m.area === E.area) && (E.esfera === 'tudo' || m.sphere === E.esfera))
   return `${topo('Metas', E.horizonte === 'longo' ? 'O que queremos construir' : `O que queremos em ${E.ano}`, (E.esfera !== 'tudo') + (E.area !== 'todas'))}
-    <div class="barra-topo">${filtro('horizonte', { ano: 'Do ano', longo: 'Longo prazo' })}${E.horizonte === 'ano' ? `<div class="setas"><button data-a="ano" data-v="-1" aria-label="Ano anterior">‹</button><strong>${E.ano}</strong><button data-a="ano" data-v="1" aria-label="Próximo ano">›</button></div>` : ''}</div>
+    ${abasMetas()}${E.horizonte === 'ano' ? `<div class="barra-topo"><div class="setas"><button data-a="ano" data-v="-1" aria-label="Ano anterior">‹</button><strong>${E.ano}</strong><button data-a="ano" data-v="1" aria-label="Próximo ano">›</button></div></div>` : ''}
     ${E.filtros ? `<div class="painel"><div><p>De quem</p>${filtro('area', { todas: 'Todas', ...AREAS })}</div><div><p>Tipo</p>${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div></div>` : ''}
     ${l.length ? `<ul class="metas">${l.map(cartaoMeta).join('')}</ul>` : '<p class="vazio grande">Nenhuma meta aqui ainda.</p>'}
     <button class="principal largo" data-a="nova-meta">Criar meta</button>`
@@ -251,7 +283,7 @@ function formTarefa(t) {
     ${campo('Quem faz', `<select name="assignee_id">${op('', 'Os dois', t.assignee_id)}${E.pessoas.map(p => op(p.user_id, p.user_id === E.eu.id ? `${p.name} (eu)` : p.name, t.assignee_id)).join('')}</select>`)}
     ${campo('Avisar no celular', `<select name="remind_min">${[['', 'Não avisar'], [0, 'Na hora'], [10, '10 minutos antes'], [30, '30 minutos antes'], [60, '1 hora antes'], [1440, '1 dia antes']].map(([v, n]) => op(v, n, t.remind_min)).join('')}</select>`)}
     <p class="nota" data-semhora>Sem horário, o aviso chega às 20h do dia anterior.</p>
-    ${campo('Meta', `<select name="goal_id">${op('', 'Nenhuma', t.goal_id)}${metas.map(m => op(m.id, m.title, t.goal_id)).join('')}</select>`)}
+    ${campo('Meta', `<select name="goal_id">${op('', 'Nenhuma', t.goal_id)}${metas.map(m => op(m.id, nomeMeta(m), t.goal_id)).join('')}</select>`)}
     ${E.filhos.length ? campo('Filho', `<select name="child_id">${op('', 'Nenhum', t.child_id)}${E.filhos.map(f => op(f.id, f.name, t.child_id)).join('')}</select>`) : ''}
     ${t.id ? '' : campo('Repetir', `<select name="repetir">${op(1, 'Não repetir')}${op(4, 'Toda semana, por 4 semanas')}${op(12, 'Toda semana, por 12 semanas')}</select>`)}
     ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(t.notes)}</textarea>`)}
@@ -265,13 +297,17 @@ function formMeta(m) {
     ${campo('Qual é a meta?', `<input name="title" maxlength="200" value="${esc(m.title)}" required>`)}
     <div class="duplo">${campo('De quem', `<select name="area">${Object.entries(AREAS).filter(([k]) => meu || k !== 'pessoal').map(([k, n]) => op(k, n, m.area)).join('')}</select>`)}${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', m.sphere)}${op('profissional', 'Profissional', m.sphere)}</select>`)}</div>
     <div class="duplo">${campo('Prazo', `<select name="horizon">${op('ano', 'Do ano', m.horizon)}${op('longo', 'Longo prazo', m.horizon)}</select>`)}${campo('Ano', `<input name="year" type="number" min="2000" max="2200" value="${m.year}" required>`)}</div>
+    ${campo('Cômodo da casa (opcional)', `<input name="room" maxlength="40" list="comodos" autocomplete="off" placeholder="Cozinha, Quarto 2…" value="${esc(m.room)}"><datalist id="comodos">${[...new Set(E.metas.map(x => x.room).filter(Boolean))].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`)}
+    <div class="duplo" data-casa>${campo('Trabalho', `<select name="kind">${Object.entries(TRABALHOS).slice(1).map(([k, n]) => op(k, n, m.kind)).join('')}</select>`)}${campo('Fazer até', `<input name="due" type="date" value="${m.due ?? ''}">`)}</div>
+    <p class="nota" data-casa-nota>Para virar rotina com o botão +1, preencha “Quero chegar a”.</p>
     <div data-filho>${campo('Filho', `<select name="child_id">${op('', 'Todos', m.child_id)}${E.filhos.map(f => op(f.id, f.name, m.child_id)).join('')}</select>`)}</div>
     <div data-pai>${campo('Faz parte de uma meta maior?', `<select name="parent_id">${op('', 'Não', m.parent_id)}${E.metas.filter(x => x.horizon === 'longo' && x.id !== m.id).map(x => op(x.id, x.title, m.parent_id)).join('')}</select>`)}</div>
     <div class="triplo">${campo('Já tenho', `<input name="current_value" type="number" min="0" step="any" inputmode="decimal" value="${m.current_value ?? 0}">`)}${campo('Quero chegar a', `<input name="target_value" type="number" min="0" step="any" inputmode="decimal" value="${m.target_value ?? ''}">`)}${campo('Medida', `<input name="unit" maxlength="20" placeholder="R$, km…" value="${esc(m.unit)}">`)}</div>
     <p class="nota">Sem número, o progresso vem das tarefas ligadas à meta.</p>
     ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(m.notes)}</textarea>`)}
     <label class="chave"><input type="checkbox" name="done" ${m.done ? 'checked' : ''}><span>Conquistada</span></label>
-    ${meu ? `<label class="chave" data-privado><input type="checkbox" name="private" ${m.private ? 'checked' : ''}><span>Privada<small>Só você vê</small></span></label>` : ''}`,
+    ${meu ? `<label class="chave" data-privado><input type="checkbox" name="private" ${m.private ? 'checked' : ''}><span>Privada<small>Só você vê</small></span></label>` : ''}
+    ${m.id && m.room ? `<button type="button" class="passo largo" data-a="passo" data-id="${m.id}">+ Pôr na semana</button>` : ''}`,
     { apagar: m.id && ['goals', m.id], travado: m.id && !podeMeta(m) })
 }
 function formFilho(f) {
@@ -294,13 +330,14 @@ function ajustarForm() {
   }
   if (f.dataset.f === 'meta') {
     mostrar('[data-privado]', e.area.value === 'pessoal'); mostrar('[data-filho]', e.area.value === 'filhos'); mostrar('[data-pai]', e.horizon.value === 'ano')
+    mostrar('[data-casa]', e.room.value.trim()); mostrar('[data-casa-nota]', e.room.value.trim())
   }
 }
 const novaTarefa = x => formTarefa({ title: '', date: hoje(), sphere: 'pessoal', assignee_id: E.eu.id, notes: '', ...x })
 
 // ---------- ações ----------
 const acoes = {
-  aba: b => { E.aba = b.dataset.v; desenhar(); scrollTo(0, 0) },
+  aba: b => { E.aba = b.dataset.v; E.comodo = null; desenhar(); scrollTo(0, 0) },
   filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
   mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(E.visao, E.dia, Number(b.dataset.v)); return carregarPeriodo() },
   visao: b => { E.visao = b.dataset.v; try { localStorage.setItem('agenda-visao', E.visao) } catch { /* só não lembra da escolha */ } return carregarPeriodo() },
@@ -321,7 +358,13 @@ const acoes = {
   'nova-tarefa': b => novaTarefa({ date: b.dataset.v, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', assignee_id: b.dataset.filho ? null : E.eu.id }),
   tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),
   meta: b => formMeta(E.metas.find(m => m.id === b.dataset.id)),
-  'nova-meta': b => formMeta({ title: '', area: b.dataset.filho ? 'filhos' : E.area === 'todas' ? 'pessoal' : E.area, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', horizon: E.horizonte, year: E.horizonte === 'longo' ? E.ano + 5 : E.ano, notes: '', unit: '' }),
+  comodo: b => { E.comodo = b.dataset.v ?? null; desenhar(); scrollTo(0, 0) },
+  'mais-um': async b => {
+    const m = E.metas.find(x => x.id === b.dataset.id)
+    Object.assign(m, await api.salvar('goals', { id: m.id, current_value: Number(m.current_value) + 1 }))
+    desenhar(); $(`[data-a="mais-um"][data-id="${m.id}"]`)?.focus({ preventScroll: true })
+  },
+  'nova-meta': b => E.aba === 'metas' && E.horizonte === 'casa' ? formMeta({ title: '', area: 'familia', room: E.comodo ?? '', kind: 'limpeza', due: E.metas.filter(m => m.room && m.due >= hoje()).map(m => m.due).sort().at(-1), sphere: 'pessoal', horizon: 'ano', year: Number(hoje().slice(0, 4)), notes: '', unit: '' }) : formMeta({ title: '', area: b.dataset.filho ? 'filhos' : E.area === 'todas' ? 'pessoal' : E.area, child_id: b.dataset.filho, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', horizon: E.horizonte === 'longo' ? 'longo' : 'ano', year: E.horizonte === 'longo' ? E.ano + 5 : E.ano, notes: '', unit: '' }),
   passo: b => { const m = E.metas.find(x => x.id === b.dataset.id); novaTarefa({ goal_id: m.id, child_id: m.child_id, sphere: m.sphere, private: m.private, assignee_id: m.area === 'pessoal' ? E.eu.id : null }) },
   filho: b => formFilho(E.filhos.find(f => f.id === b.dataset.id) ?? { name: '', notes: '' }),
   lista: b => { E.lista = b.dataset.id; desenhar() },
@@ -362,6 +405,11 @@ document.addEventListener('change', async ev => {
     try { await api.salvar('list_items', { id: i.id, in_cart }); i.in_cart = in_cart } catch (e) { erro(e) }
     return desenhar()
   }
+  if (ev.target.dataset.a === 'meta-feita') {
+    const m = E.metas.find(x => x.id === ev.target.dataset.id), done = ev.target.checked
+    try { await api.salvar('goals', { id: m.id, done }); m.done = done } catch (e) { erro(e) }
+    return desenhar()
+  }
   if (ev.target.dataset.a !== 'feita') return
   const t = E.tarefas.find(x => x.id === ev.target.dataset.id), done = ev.target.checked
   try { await api.salvar('tasks', { id: t.id, done }); t.done = done; sincronizar() } catch (e) { erro(e) }
@@ -386,7 +434,7 @@ const envios = {
   },
   meta: async (d, e) => {
     const m = { title: d.title.trim(), area: d.area, sphere: d.sphere, horizon: d.horizon, year: Number(d.year), child_id: d.area === 'filhos' ? nulo(d.child_id) : null, parent_id: d.horizon === 'ano' ? nulo(d.parent_id) : null,
-      current_value: Number(d.current_value || 0), target_value: Number(d.target_value) || null, unit: d.unit.trim(), notes: d.notes, done: e.done.checked, private: d.area === 'pessoal' && !!e.private?.checked }
+      current_value: Number(d.current_value || 0), target_value: Number(d.target_value) || null, unit: d.unit.trim(), room: d.room.trim(), kind: d.kind, due: d.room.trim() ? nulo(d.due) : null, notes: d.notes, done: e.done.checked, private: d.area === 'pessoal' && !!e.private?.checked }
     await api.salvar('goals', d.id ? { id: d.id, ...m } : m); janela.close(); await recarregar()
   },
   filho: async d => { const f = { name: d.name.trim(), birth_date: nulo(d.birth_date), notes: d.notes }; await api.salvar('children', d.id ? { id: d.id, ...f } : f); janela.close(); await recarregar() },
