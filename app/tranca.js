@@ -1,12 +1,14 @@
 // Pede o Face ID (ou a digital, ou o código do aparelho) para mostrar o app. A escolha vale para este aparelho.
 // É uma tranca de tela: quem protege os dados continuam sendo o login e as regras do banco.
-const CHAVE = 'tranca', ESPERA = 60000
+// Um reconhecimento vale 1 hora para os quatro apps deste endereço: Planner, Finanças, Cifras e Sermões (faceid.js deles).
+const CHAVE = 'tranca', LIBERADA = 'tranca-liberada', ESPERA = 3600000
 const ler = k => { try { return localStorage.getItem(k) } catch { return null } }
 const aleatorio = n => crypto.getRandomValues(new Uint8Array(n))
 const paraTexto = b => btoa(String.fromCharCode(...new Uint8Array(b)))
 const paraBytes = t => Uint8Array.from(atob(t), c => c.charCodeAt(0))
 
-export const passouTempo = (saiu, agora) => saiu != null && (agora - saiu >= ESPERA || agora < saiu)
+export const passouTempo = (liberou, agora) => !liberou || agora - liberou >= ESPERA || agora < liberou
+const liberar = () => { try { localStorage.setItem(LIBERADA, Date.now()) } catch (e) { console.warn(e) } }
 // Bit 2 dos sinais: o aparelho reconheceu a pessoa, e não só um toque na tela.
 export const reconheceu = dados => (new Uint8Array(dados)[32] & 4) !== 0
 
@@ -27,6 +29,7 @@ export async function ligarTranca(nome) {
   }
   localStorage.setItem('tranca-aparelho', aparelho)
   localStorage.setItem(CHAVE, paraTexto(c.rawId))
+  liberar()
 }
 export const desligarTranca = () => localStorage.removeItem(CHAVE)
 
@@ -43,7 +46,7 @@ async function conferir() {
 }
 // Só termina quando a pessoa é reconhecida. Chamadas repetidas esperam pela mesma tela.
 export function pedirTranca() {
-  if (!trancaLigada()) return Promise.resolve()
+  if (!aberta && (!trancaLigada() || !passouTempo(+ler(LIBERADA), Date.now()))) return Promise.resolve()
   return aberta ??= new Promise(pronto => {
     const d = document.createElement('dialog')
     d.className = 'tranca'
@@ -58,7 +61,7 @@ export function pedirTranca() {
         if (!automatica && e.name !== 'AbortError') recado.textContent = 'Não reconheci. Tente de novo.'
         return
       }
-      aberta = null; d.remove(); pronto()
+      liberar(); aberta = null; d.remove(); pronto()
     }
     abrir.onclick = () => tentar(false)
     senha.onclick = async () => {
@@ -73,15 +76,11 @@ export function pedirTranca() {
     document.body.append(d); d.showModal(); tentar(true)
   })
 }
-// Também pede ao voltar para o app depois de um minuto fora.
+// Também pede ao voltar para o app, se a última liberação já passou de 1 hora.
 export function vigiarTranca(sairDaConta) {
   sair = sairDaConta
-  let saiu = null
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) saiu = Date.now()
-    else if (passouTempo(saiu, Date.now())) pedirTranca()
-  })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pedirTranca() })
 }
-export const cartaoTranca = () => `<section class="cartao"><h2>Abrir com Face ID</h2>${trancaLigada() ? '<p>Ligado neste app. Ele pede o Face ID ao abrir e ao voltar depois de um minuto fora.</p><button class="largo" data-a="desligar-tranca">Desligar</button>'
+export const cartaoTranca = () => `<section class="cartao"><h2>Abrir com Face ID</h2>${trancaLigada() ? '<p>Ligado neste app. Depois de confirmar, ele fica liberado por 1 hora.</p><button class="largo" data-a="desligar-tranca">Desligar</button>'
   : podeTrancar() ? '<p>Peça o Face ID para mostrar este app. O celular vai oferecer salvar uma chave de acesso: toque em Continuar.</p><button class="principal largo" data-a="ligar-tranca">Ligar Face ID</button><p class="nota">Vale só para este app, neste aparelho. Se o Face ID falhar, o celular aceita o código dele.</p>'
   : '<p>Este aparelho não oferece o Face ID para sites.</p>'}</section>`

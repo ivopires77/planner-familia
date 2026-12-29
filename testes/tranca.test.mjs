@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { passouTempo, reconheceu } from '../app/tranca.js'
 test('pede de novo só depois de um minuto fora do app', () => {
-  assert.equal(passouTempo(null, 100000), false)
-  assert.equal(passouTempo(1000, 60999), false)
-  assert.equal(passouTempo(1000, 61000), true)
+  assert.equal(passouTempo(0, 100000), true) // nunca liberou
+  assert.equal(passouTempo(1000, 3600999), false)
+  assert.equal(passouTempo(1000, 3601000), true)
   assert.equal(passouTempo(5000, 1000), true) // relógio do celular atrasado de propósito
 })
 test('só abre quando o aparelho reconheceu a pessoa', () => {
