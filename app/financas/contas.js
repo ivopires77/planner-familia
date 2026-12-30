@@ -28,10 +28,10 @@ export function parcelar(total, n, de = 1) {
 export const soma = l => l.reduce((t, x) => t + cent(x.amount), 0)
 export const visto = (quem, x) => quem === 'tudo' || (quem === 'casa') === x.shared
 
-// Gastos de uma conta ou cartão que a pessoa tirou do Resumo. O que entra de dinheiro continua contando.
+// Gastos de uma conta ou cartão que a pessoa tirou do Resumo. O que entra na conta continua contando; crédito no cartão não é renda.
 function foraDoResumo(d) {
   const fontes = d.ligado?.hidden ?? []
-  return new Set(fontes.length ? d.banco.filter(b => b.entry_id && b.kind === 'gasto' && fontes.includes(b.source)).map(b => b.entry_id) : [])
+  return new Set(fontes.length ? d.banco.filter(b => b.entry_id && (b.kind === 'gasto' || b.account === 'cartao') && fontes.includes(b.source)).map(b => b.entry_id) : [])
 }
 // Entradas que se repetem e ainda não chegaram neste mês. A que chega pelo banco com o mesmo nome toma o lugar da prevista.
 export function previstas(d, m, quem, agora) {
@@ -52,7 +52,7 @@ export function resumo(d, m, quem, agora = m) {
   for (const x of l) if (x.kind !== 'guardar') { const c = x.kind === 'gasto' ? cat : vindo; c[x.category] = (c[x.category] ?? 0) + cent(x.amount) }
   const maiores = c => Object.entries(c).sort((a, b) => b[1] - a[1])
   const falta = contasDoMes(d, m, quem).filter(c => c.tipo === 'conta' && !c.pago).reduce((t, c) => t + c.valor, 0)
-  return { lista: l, oculto: soma(todos.filter(fora)), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, previstas: espera, previsto, sobrou: entrou + previsto - gastou - guardou, falta, categorias: maiores(cat), entradas: maiores(vindo) }
+  return { lista: l, oculto: soma(todos.filter(x => x.kind === 'gasto' && fora(x))), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, previstas: espera, previsto, sobrou: entrou + previsto - gastou - guardou, falta, categorias: maiores(cat), entradas: maiores(vindo) }
 }
 export const fatura = (d, cartao, m) => soma(d.lancamentos.filter(x => x.card_id === cartao && x.month === m))
 export function contasDoMes(d, m, quem = 'tudo') {

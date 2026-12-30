@@ -154,3 +154,8 @@ test('débito sem loja: pede o lugar e aproveita a categoria já usada nele', ()
   assert.deepEqual(d.lancamentos.map(e => semLugar(d, e)), [true, false, false, false])
   assert.deepEqual([lugares(d).length, categoriaDoLugar(d, 'padaria sol'), categoriaDoLugar(d, 'Posto')], [2, 'Lazer', undefined])
 })
+test('crédito em cartão fora do Resumo não vira entrada', () => {
+  const m = '2027-01-01', e = id => ({ id, kind: 'entrada', amount: 50, month: m, category: 'x', shared: false }), b = (entry_id, account) => ({ entry_id, kind: 'entrada', source: 'x', account, title: 'x' })
+  const r = resumo({ cartoes: [], faturas: [], contas: [], lancamentos: [e('1'), e('2')], banco: [b('1', 'cartao'), b('2', 'conta')], ligado: { hidden: ['x'] } }, m, 'tudo')
+  assert.deepEqual([r.entrou, r.oculto], [5000, 0])
+})
