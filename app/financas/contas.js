@@ -19,6 +19,15 @@ export function faturaDe(dia, cartao) {
   const m = mesDe(dia), fechou = Number(dia.slice(8)) >= Math.min(cartao.closing_day, ultimoDia(m))
   return somarMes(m, (fechou ? 1 : 0) + (cartao.due_day <= cartao.closing_day ? 1 : 0))
 }
+// Mês em que a compra foi feita. No cartão, "month" guarda o vencimento da fatura; cada parcela recua a mesma distância.
+export function mesDaCompra(d, x) {
+  const c = x.card_id && d.cartoes.find(k => k.id === x.card_id)
+  if (!c) return x.month
+  const m = mesDe(x.date)
+  if (x.parts === 1) return m
+  const [v, a] = [data(faturaDe(x.date, c)), data(m)]
+  return somarMes(x.month, a.getMonth() - v.getMonth() + (a.getFullYear() - v.getFullYear()) * 12)
+}
 // Os centavos que sobram vão nas primeiras parcelas, e a soma dá sempre o total.
 export function parcelar(total, n, de = 1) {
   const base = Math.floor(total / n), resto = total - base * n
@@ -46,13 +55,25 @@ export function previstas(d, m, quem, agora) {
     return falta && visto(quem, p) ? [{ id: p.id, title: p.title, category: p.category, shared: p.shared, valor: falta, dia: vencimento(m, p.due_day) }] : []
   }).sort((a, b) => a.dia.localeCompare(b.dia))
 }
+// Duas contas, para não somar a compra e a fatura: "gastou" vale pelo dia da compra; "saiu" é o que sai da conta, com a fatura que vence no mês.
 export function resumo(d, m, quem, agora = m) {
-  const fontes = foraDoResumo(d), todos = d.lancamentos.filter(x => x.month === m && visto(quem, x)), fora = x => x.hidden || fontes.has(x.id), l = todos.filter(x => !fora(x)), de = k => soma(l.filter(x => x.kind === k))
-  const entrou = de('entrada'), gastou = de('gasto'), guardou = de('guardar'), cat = {}, vindo = {}, espera = previstas(d, m, quem, agora), previsto = espera.reduce((t, p) => t + p.valor, 0)
+  const fontes = foraDoResumo(d), vejo = d.lancamentos.filter(x => visto(quem, x)), fora = x => x.hidden || fontes.has(x.id), todos = vejo.filter(x => mesDaCompra(d, x) === m)
+  const l = todos.filter(x => !fora(x)), caixa = vejo.filter(x => x.month === m && !fora(x)), de = (k, y = caixa) => soma(y.filter(x => x.kind === k))
+  const entrou = de('entrada'), gastou = de('gasto', l), saiu = de('gasto'), naFatura = de('gasto', caixa.filter(x => x.card_id)), noCartao = de('gasto', l.filter(x => x.card_id)), guardou = de('guardar'), cat = {}, vindo = {}, espera = previstas(d, m, quem, agora), previsto = espera.reduce((t, p) => t + p.valor, 0)
   for (const x of l) if (x.kind !== 'guardar') { const c = x.kind === 'gasto' ? cat : vindo; c[x.category] = (c[x.category] ?? 0) + cent(x.amount) }
   const maiores = c => Object.entries(c).sort((a, b) => b[1] - a[1])
   const falta = contasDoMes(d, m, quem).filter(c => c.tipo === 'conta' && !c.pago).reduce((t, c) => t + c.valor, 0)
-  return { lista: l, oculto: soma(todos.filter(x => x.kind === 'gasto' && fora(x))), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, guardou, previstas: espera, previsto, sobrou: entrou + previsto - gastou - guardou, falta, categorias: maiores(cat), entradas: maiores(vindo) }
+  return { lista: l, oculto: soma(todos.filter(x => x.kind === 'gasto' && fora(x))), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, noCartao, saiu, naFatura, guardou, previstas: espera, previsto, sobrou: entrou + previsto - saiu - guardou, falta, categorias: maiores(cat), entradas: maiores(vindo) }
+}
+// A fatura que vence no mês e a seguinte, que recebe as compras dele. No mês atual, também a que já se forma depois do fechamento.
+export function faturas(d, m, quem, dia) {
+  const fontes = foraDoResumo(d), l = d.lancamentos.filter(x => x.card_id && x.kind === 'gasto' && visto(quem, x) && !x.hidden && !fontes.has(x.id))
+  return d.cartoes.flatMap(c => {
+    const aberta = faturaDe(dia, c), meses = [m, somarMes(m, 1)]
+    if (m === mesDe(dia) && aberta > meses[1]) meses.push(aberta)
+    return meses.map(x => ({ id: c.id, nome: c.name, mes: x, valor: soma(l.filter(e => e.card_id === c.id && e.month === x)), fecha: c.closing_day, vence: vencimento(x, c.due_day), aberta: x >= aberta, atual: x === aberta, pago: d.faturas.some(f => f.card_id === c.id && f.month === x) }))
+      .filter((x, _, todas) => todas.some(y => y.valor) && (x.valor || x.atual))
+  }).sort((a, b) => a.vence.localeCompare(b.vence) || a.nome.localeCompare(b.nome))
 }
 export const fatura = (d, cartao, m) => soma(d.lancamentos.filter(x => x.card_id === cartao && x.month === m))
 export function contasDoMes(d, m, quem = 'tudo') {
@@ -64,7 +85,7 @@ export function contasDoMes(d, m, quem = 'tudo') {
   return [...contas, ...faturas.filter(f => f.valor || f.pago)].sort((a, b) => a.vence.localeCompare(b.vence) || a.nome.localeCompare(b.nome))
 }
 // O limite da casa soma os gastos da casa; o meu soma só os meus particulares.
-export const usoDoLimite = (d, l, m) => soma(d.lancamentos.filter(x => x.kind === 'gasto' && x.month === m && x.category === l.category && x.shared === l.shared && (l.shared || x.owner_id === l.owner_id)))
+export const usoDoLimite = (d, l, m) => soma(d.lancamentos.filter(x => x.kind === 'gasto' && mesDaCompra(d, x) === m && x.category === l.category && x.shared === l.shared && (l.shared || x.owner_id === l.owner_id)))
 export const guardado = (d, id) => soma(d.lancamentos.filter(x => x.saving_id === id))
 
 // Plano de dívidas, na ordem de pagamento. Sem valor combinado, vale o valor cheio.
@@ -76,7 +97,7 @@ export function planoDeDividas(d, quem) {
   return { lista, total: somar('total'), pago: somar('pago'), falta: somar('falta'), cheio: lista.reduce((t, x) => t + (x.quitada ? 0 : cent(x.full_amount)), 0), proxima: lista.find(x => !x.quitada) }
 }
 
-// Orçado e gasto lado a lado, por categoria. O gasto é o mesmo do Resumo.
+// Orçado e gasto lado a lado, por categoria. O gasto é o mesmo do Resumo, pelo dia da compra.
 export function orcamento(d, m, quem, agora = m) {
   const itens = (d.orcamentos ?? []).filter(x => visto(quem, x) && x.first_month <= m && (!x.last_month || m <= x.last_month)).sort((a, b) => cent(b.amount) - cent(a.amount) || a.title.localeCompare(b.title))
   const r = resumo(d, m, quem, agora), gasto = new Map(r.categorias), nomes = [...new Set(itens.map(x => x.category))]
