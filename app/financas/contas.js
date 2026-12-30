@@ -93,6 +93,10 @@ export function orcamento(d, m, quem, agora = m) {
   return { itens, categorias, fora: r.categorias.filter(([c]) => !nomes.includes(c)), dividas, orcado, gastou: r.gastou, entradas, sobra: entradas - orcado }
 }
 
+export function noOrcamento(d, id) { const x = d.orcamentos.find(k => k.id === id); if (!x) throw new Error('Este item não existe mais. Atualize a tela.'); return x }
+// Último mês de um item tirado a partir de m. Sem nenhum mês antes, não sobra nada para guardar.
+export const tirarDe = (x, m) => x.first_month < m ? somarMes(m, -1) : null
+
 // ---------- vindo do banco ----------
 // Uma linha por compra: as parcelas da mesma compra andam juntas.
 export function grupos(banco) {

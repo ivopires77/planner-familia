@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, C, criarBanco } from './banco.mjs'
 import { planejar } from '../supabase/functions/agenda/nucleo.js'
-import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento, semLugar, lugares, categoriaDoLugar } from '../app/financas/contas.js'
+import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento, tirarDe, semLugar, lugares, categoriaDoLugar } from '../app/financas/contas.js'
 let como, fam
 const um = async (u, sql, p) => (await como(u, sql, p))[0]
 const lancar = (u, x) => um(u, `insert into fin_entries(${Object.keys(x)}) values(${Object.keys(x).map((_, i) => `$${i + 1}`)}) returning *`, Object.values(x))
@@ -158,4 +158,10 @@ test('crédito em cartão fora do Resumo não vira entrada', () => {
   const m = '2027-01-01', e = id => ({ id, kind: 'entrada', amount: 50, month: m, category: 'x', shared: false }), b = (entry_id, account) => ({ entry_id, kind: 'entrada', source: 'x', account, title: 'x' })
   const r = resumo({ cartoes: [], faturas: [], contas: [], lancamentos: [e('1'), e('2')], banco: [b('1', 'cartao'), b('2', 'conta')], ligado: { hidden: ['x'] } }, m, 'tudo')
   assert.deepEqual([r.entrou, r.oculto], [5000, 0])
+})
+
+test('tirar do orçamento guarda os meses passados', () => {
+  assert.equal(tirarDe({ first_month: '2026-12-01' }, '2027-01-01'), '2026-12-01')
+  assert.equal(tirarDe({ first_month: '2026-10-01' }, '2027-02-01'), '2027-01-01')
+  assert.equal(tirarDe({ first_month: '2027-01-01' }, '2027-01-01'), null)
 })
