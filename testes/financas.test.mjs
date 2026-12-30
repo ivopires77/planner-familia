@@ -95,6 +95,9 @@ test('cartão: a compra conta no mês dela e a fatura no mês em que vence', () 
   assert.deepEqual([mesDaCompra(d, e('c', 1, '2026-12-02', dez, { card_id: 'c2' })), mesDaCompra(d, e('c', 1, '2026-12-04', jan, { card_id: 'c2' }))], [dez, dez])
   const v = m => { const r = resumo(d, m, 'tudo'); return [r.gastou, r.noCartao, r.saiu, r.naFatura] }
   assert.deepEqual([v(dez), v(jan)], [[7700, 5700, 12000, 10000], [1000, 1000, 5000, 5000]])
+  // No orçamento, a compra a partir do fechamento só pesa quando a fatura vence.
+  const orc = m => { const o = orcamento({ ...d, orcamentos: [{ id: 'b', title: 'Mercado', category: 'Mercado', amount: 200, first_month: dez, last_month: null, shared: false }] }, m, 'tudo'); return [o.categorias[0].gasto, o.gastou] }
+  assert.deepEqual([orc(dez), orc(jan), orc(fev)], [[12000, 12000], [5000, 5000], [1700, 1700]])
   const f = (m, dia) => faturas(d, m, 'tudo', dia).map(x => [x.mes, x.valor, x.vence, x.atual, x.pago])
   assert.deepEqual(f(dez, '2026-12-15'), [[dez, 10000, '2026-12-05', false, true], [jan, 5000, '2027-01-05', true, false]])
   assert.deepEqual(f(dez, '2026-12-30').at(-1), [fev, 1700, '2027-02-05', true, false])

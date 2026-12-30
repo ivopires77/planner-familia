@@ -61,9 +61,11 @@ export function resumo(d, m, quem, agora = m) {
   const l = todos.filter(x => !fora(x)), caixa = vejo.filter(x => x.month === m && !fora(x)), de = (k, y = caixa) => soma(y.filter(x => x.kind === k))
   const entrou = de('entrada'), gastou = de('gasto', l), saiu = de('gasto'), naFatura = de('gasto', caixa.filter(x => x.card_id)), noCartao = de('gasto', l.filter(x => x.card_id)), guardou = de('guardar'), cat = {}, vindo = {}, espera = previstas(d, m, quem, agora), previsto = espera.reduce((t, p) => t + p.valor, 0)
   for (const x of l) if (x.kind !== 'guardar') { const c = x.kind === 'gasto' ? cat : vindo; c[x.category] = (c[x.category] ?? 0) + cent(x.amount) }
+  const pagos = {}
+  for (const x of caixa) if (x.kind === 'gasto') pagos[x.category] = (pagos[x.category] ?? 0) + cent(x.amount)
   const maiores = c => Object.entries(c).sort((a, b) => b[1] - a[1])
   const falta = contasDoMes(d, m, quem).filter(c => c.tipo === 'conta' && !c.pago).reduce((t, c) => t + c.valor, 0)
-  return { lista: l, oculto: soma(todos.filter(x => x.kind === 'gasto' && fora(x))), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, noCartao, saiu, naFatura, guardou, previstas: espera, previsto, sobrou: entrou + previsto - saiu - guardou, falta, categorias: maiores(cat), entradas: maiores(vindo) }
+  return { lista: l, oculto: soma(todos.filter(x => x.kind === 'gasto' && fora(x))), escondidos: todos.filter(x => x.hidden), entrou, eventual: soma(l.filter(x => x.extra)), gastou, noCartao, saiu, naFatura, guardou, previstas: espera, previsto, sobrou: entrou + previsto - saiu - guardou, falta, categorias: maiores(cat), pagos: maiores(pagos), entradas: maiores(vindo) }
 }
 // A fatura que vence no mês e a seguinte, que recebe as compras dele. No mês atual, também a que já se forma depois do fechamento.
 export function faturas(d, m, quem, dia) {
@@ -97,10 +99,10 @@ export function planoDeDividas(d, quem) {
   return { lista, total: somar('total'), pago: somar('pago'), falta: somar('falta'), cheio: lista.reduce((t, x) => t + (x.quitada ? 0 : cent(x.full_amount)), 0), proxima: lista.find(x => !x.quitada) }
 }
 
-// Orçado e gasto lado a lado, por categoria. O gasto é o mesmo do Resumo, pelo dia da compra.
+// Orçado e gasto lado a lado, por categoria. Vale o mês do pagamento: compra no cartão conta no mês em que a fatura vence.
 export function orcamento(d, m, quem, agora = m) {
   const itens = (d.orcamentos ?? []).filter(x => visto(quem, x) && x.first_month <= m && (!x.last_month || m <= x.last_month)).sort((a, b) => cent(b.amount) - cent(a.amount) || a.title.localeCompare(b.title))
-  const r = resumo(d, m, quem, agora), gasto = new Map(r.categorias), nomes = [...new Set(itens.map(x => x.category))]
+  const r = resumo(d, m, quem, agora), gasto = new Map(r.pagos), nomes = [...new Set(itens.map(x => x.category))]
   const categorias = nomes.map(c => { const l = itens.filter(x => x.category === c); return { nome: c, itens: l, orcado: soma(l), gasto: gasto.get(c) ?? 0 } }).sort((a, b) => b.orcado - a.orcado)
   const entradas = r.entrou + r.previsto, parte = m >= agora && quem !== 'casa' ? Number(d.parteDividas?.[0]?.percent ?? 0) : 0
   const dividas = { percentual: parte, valor: Math.round(entradas * parte / 100), destinos: [] }, orcado = soma(itens) + dividas.valor
@@ -111,7 +113,7 @@ export function orcamento(d, m, quem, agora = m) {
     dividas.destinos.push({ ...x, valor }); resta -= valor
   }
   dividas.resto = resta
-  return { itens, categorias, fora: r.categorias.filter(([c]) => !nomes.includes(c)), dividas, orcado, gastou: r.gastou, entradas, sobra: entradas - orcado }
+  return { itens, categorias, fora: r.pagos.filter(([c]) => !nomes.includes(c)), dividas, orcado, gastou: r.saiu, entradas, sobra: entradas - orcado }
 }
 
 export function noOrcamento(d, id) { const x = d.orcamentos.find(k => k.id === id); if (!x) throw new Error('Este item não existe mais. Atualize a tela.'); return x }
