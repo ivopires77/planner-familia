@@ -7,7 +7,6 @@
 .regra:not(:has([name=sempre]:checked))>div{display:none}
 .passos{list-style:decimal;padding-left:22px;margin:0 0 14px;font-size:.92rem;line-height:1.5}.passos li{margin-bottom:6px}
 .passos a{color:var(--forte)}.passos{margin-top:10px}
-.atualizar{margin:0 0 14px}.atualizar small{display:block;font-weight:400}
 .mais-opcoes{flex:none;width:44px;padding:0;font-weight:700}.categorias{margin:12px 0}.categorias button{padding:8px 14px}.pergunta{margin:10px 0}
 .ocultos{margin-top:12px}.ocultos summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 .orcada{border-bottom:1px solid var(--linha)}.orcada summary{cursor:pointer;list-style:none}.orcada summary::-webkit-details-marker{display:none}
@@ -24,7 +23,7 @@ header{margin-bottom:16px;justify-content:flex-start}header p{margin-top:2px}.vo
 button{border-radius:14px}.largo{font-weight:600}.cartao>.largo{background:var(--fundo);border-color:transparent}.cartao>.principal.largo{background:var(--forte)}
 .barra-topo{margin-bottom:16px}.seg{background:color-mix(in srgb,var(--tinta) 7%,transparent);border-radius:14px}.seg [aria-pressed=true]{background:var(--papel);color:var(--tinta);box-shadow:0 1px 3px #0002}
 .setas{background:var(--papel);border-radius:14px;gap:0}.setas button{border:0;background:none;width:34px;padding:0;display:grid;place-items:center}.setas svg{width:18px;height:18px}.setas b{font-size:.92rem;font-weight:650;white-space:nowrap}.setas b::first-letter{text-transform:uppercase}
-.conferir,.atualizar{margin:0 0 14px}.barra{height:7px}
+.conferir{margin:0 0 14px}.barra{height:7px}
 .saldo{background:var(--bloco);color:#fff;border-radius:24px;padding:22px 20px;margin-bottom:14px}.saldo>p{font-size:.98rem;opacity:.85}.saldo>strong{display:block;font-size:clamp(2.7rem,13vw,3.6rem);line-height:1.08;font-weight:650;letter-spacing:-.045em;font-variant-numeric:tabular-nums;margin-top:2px}.saldo>strong span{font-size:.5em;letter-spacing:-.02em;opacity:.75}
 .andamento{margin-top:20px}.andamento>div{display:flex;justify-content:space-between;font-size:.92rem}.saldo .barra{background:#ffffff30;margin:8px 0 0}.saldo .barra i{background:#fff}
 .saldo dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 0;padding-top:16px;border-top:1px solid #ffffff2e}.saldo dt{font-size:.82rem;opacity:.8}.saldo dd{margin:2px 0 0;font-weight:650;font-size:.98rem;font-variant-numeric:tabular-nums}
@@ -55,3 +54,5 @@ nav{border:0;box-shadow:0 -1px 0 var(--linha);padding:6px 6px calc(6px + env(saf
   .saldo{padding:30px}.saldo>strong{font-size:4.2rem}.saldo dd{font-size:1.15rem}.cartao{padding:22px;margin-bottom:18px}.saldo{margin-bottom:18px}h1{font-size:2rem}
 }
 @media(max-width:360px){.saldo dd{font-size:.82rem}.barra-topo .seg button{padding:6px 7px;font-size:.84rem}.setas button{width:28px}}
+.atualizar{flex:none;margin-left:auto;display:flex;align-items:center;gap:9px;min-height:48px;padding:6px 14px 6px 12px;border-color:transparent;font-weight:600;font-size:.92rem;text-align:left;line-height:1.2}.atualizar small{display:block;font-weight:400;font-size:.76rem}.atualizar svg{color:var(--forte);width:20px;height:20px}.lendo svg{animation:gira 1s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.lendo svg{animation:none}}
+header>div{min-width:0}@media(max-width:480px){.voltar~.atualizar{padding:0 14px}.voltar~.atualizar span{display:none}}

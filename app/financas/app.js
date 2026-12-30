@@ -58,11 +58,11 @@ const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   resumo: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10M10 19.5V14h4v5.5"/>', fixo: '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/>', editar: '<path d="M5 19l.8-3.6L16 5.2 18.8 8 8.6 18.2zM14 7.2 16.8 10"/>', tirar: '<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', ir: '<path d="M9 6l6 6-6 6"/>', volta: '<path d="M15 6l-6 6 6 6"/>',
   conferir: '<path d="M4 10l8-5 8 5zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16"/>', Mercado: '<path d="M3 5h2.5l2 10h9.5l2-7H6.5"/><circle cx="9" cy="19" r="1.2"/><circle cx="16" cy="19" r="1.2"/>', Casa: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10"/>', Transporte: '<path d="M5 16v-4l2-5h10l2 5v4zM5 12h14M7 16v2M17 16v2"/>', Saúde: '<path d="M12 20s-7.5-4.5-7.5-10A4 4 0 0 1 12 7.5 4 4 0 0 1 19.5 10c0 5.5-7.5 10-7.5 10z"/>', Lazer: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5v7l5.5-3.5z"/>', Estudos: '<path d="M12 6.5C10 5 7 5 4 5.5v13c3-.5 6-.5 8 1 2-1.5 5-1.5 8-1v-13c-3-.5-6-.5-8 1zM12 6.5v13"/>', Roupas: '<path d="M9 4 4 7l2 4 2-1v10h8V10l2 1 2-4-5-3a3 3 0 0 1-6 0z"/>', Filhos: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.5-4 3.5-6 7-6s6.5 2 7 6"/>', geral: '<path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8.5 8.5h.01"/>', orcamento: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>', analitico: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>', contas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>', cartoes: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
   planos: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".6"/>', mais: '<path d="M12 5v14M5 12h14"/>', entrada: '<path d="M12 4v14M6 12l6 6 6-6"/>', gasto: '<path d="M12 20V6M6 12l6-6 6 6"/>',
-  ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  atualizar: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4L19.5 9M19.5 4.5V9H15"/>', ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 }[k]}</svg>`
 const FILHAS = { contas: 'Contas a pagar', cartoes: 'Cartões', planos: 'Limites e economias', conferir: 'Do banco', ajustes: 'Ajustes' }
 const nomeMeu = () => E.pessoas.find(p => p.user_id === E.eu.id)?.name ?? ''
-const topo = (titulo, sub) => `<header>${FILHAS[E.aba] ? `<button class="voltar" data-a="aba" data-v="menu" aria-label="Voltar para Mais">${icone('volta')}</button>` : ''}<div><h1>${titulo}</h1><p>${sub}</p></div></header>`
+const topo = (titulo, sub) => `<header>${FILHAS[E.aba] ? `<button class="voltar" data-a="aba" data-v="menu" aria-label="Voltar para Mais">${icone('volta')}</button>` : ''}<div><h1>${titulo}</h1><p>${sub}</p></div>${['menu', 'ajustes'].includes(E.aba) ? '' : botaoLer()}</header>`
 const ICONES = { Escola: 'Estudos', Streaming: 'Lazer', 'Salário': 'entrada', Extra: 'entrada' }
 const selo = c => `<span class="selo">${icone(['Mercado', 'Casa', 'Transporte', 'Saúde', 'Lazer', 'Estudos', 'Roupas', 'Filhos'].includes(c) ? c : ICONES[c] ?? 'geral')}</span>`
 const seg = (a, k, ops, v) => `<div class="seg" role="group">${Object.entries(ops).map(([i, n]) => `<button data-a="${a}" data-k="${k}" data-v="${i}" aria-pressed="${v === i}">${n}</button>`).join('')}</div>`
@@ -83,7 +83,9 @@ function linhaLancamento(x, rapido) {
   const detalhe = [!rapido && fmt(x.date, { day: 'numeric', month: 'short' }), hora, x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
   return `<li class="item">${rapido ? selo(x.category) : ''}<button class="corpo" data-a="${rapido && x.kind !== 'guardar' ? 'rapido' : 'editar'}" data-t="lancamento" data-id="${x.id}"><b>${falta ? 'Débito: onde foi?' : esc(x.title)}</b><small>${detalhe}${x.shared ? ` · ${dono(x)}` : ''}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
 }
-const botaoLer = () => `<button class="largo atualizar" data-a="atualizar">Atualizar${E.ligado?.synced_at ? `<small>${lidoEm(E.ligado.synced_at)}</small>` : ''}</button>`
+// Lê o banco pela Pluggy e recarrega tudo o que está salvo, inclusive o que foi mudado fora do app.
+const botaoLer = () => { const h = E.ligado?.synced_at && new Date(E.ligado.synced_at), hora = h && h.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return `<button class="atualizar" data-a="atualizar" aria-label="Atualizar">${icone('atualizar')}<span>Atualizar${h ? `<small>${h.toDateString() === new Date().toDateString() ? 'hoje' : h.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '')}, ${hora}</small>` : ''}</span></button>` }
 const porCategoria = (l, kind, total) => l.map(([c, v]) => `<button class="corpo meta" data-a="detalhe" data-v="${kind}:${esc(c)}" aria-label="Ver lançamentos de ${esc(c)}">${medida(c, v, total, rs(v))}</button>`).join('')
 const verTudo = (aba, n) => `<button class="ver-tudo" data-a="aba" data-v="${aba}">${n}${icone('ir')}</button>`
 const temPlano = o => E.mes >= mesDe(hoje()) && (o.itens.length || o.dividas.valor)
@@ -122,8 +124,7 @@ function telaResumo() {
       ${r.entradas.map(([c, v]) => `<li class="item"><button class="corpo" data-a="detalhe" data-v="entrada:${esc(c)}"><b>${esc(c)}</b><small>Já entrou</small></button><span class="valor mais-dinheiro">${rs(v)}</span></li>`).join('')}
       ${r.previstas.map(p => `<li class="item"><button class="corpo" data-a="editar" data-t="prevista" data-id="${p.id}"><b>${esc(p.title)}</b><small>Previsto para o dia ${Number(p.dia.slice(8))}${p.shared ? ` · ${dono(p)}` : ''}</small></button><span class="valor">${rs(p.valor)}</span></li>`).join('')}</ul>
       ${r.entradas.length || r.previstas.length ? '' : '<p class="vazio">Nenhuma entrada neste mês.</p>'}<button class="largo" data-a="nova" data-v="prevista">+ Entrada de todo mês</button></section>
-    ${detalhes.length ? `<details class="cartao ocultos entenda"><summary>Entenda a conta do mês</summary>${detalhes.map(t => `<p class="nota">${t}</p>`).join('')}</details>` : ''}
-    ${botaoLer()}</div></div>`
+    ${detalhes.length ? `<details class="cartao ocultos entenda"><summary>Entenda a conta do mês</summary>${detalhes.map(t => `<p class="nota">${t}</p>`).join('')}</details>` : ''}</div></div>`
 }
 // Lançamento por lançamento, com filtro por categoria.
 function telaAnalitico() {
@@ -342,12 +343,13 @@ function escolhidos(b) {
   if (!x) throw new Error('Este item não existe mais. Atualize a tela.')
   return (todos ? doMesmoNome(E, x) : E.lancamentos.filter(l => l.id === x.id || (x.group_id && l.group_id === x.group_id))).map(l => l.id)
 }
-let lendo = false
-async function lerBanco(aviso) {
-  if (lendo || !E.ligado) return
-  lendo = true
-  try { await api.banco(); const n = janela.open ? 0 : await recarregar(); if (aviso) avisar(n ? `${n} ${n > 1 ? 'lançamentos novos' : 'lançamento novo'}` : 'Nada novo no banco') } finally { lendo = false }
+let lendo = null
+// Um toque durante a leitura automática espera a mesma leitura terminar.
+function lerBanco() {
+  if (!E.ligado) return Promise.resolve(0)
+  return lendo ??= (async () => { await api.banco(); return janela.open ? 0 : await recarregar() })().finally(() => { lendo = null })
 }
+const novidades = n => n ? `${n} ${n > 1 ? 'lançamentos novos' : 'lançamento novo'}` : 'Nada novo no banco'
 const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
 const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes', orcamento: 'orcamentos', parte: 'parteDividas' }
 const acoes = {
@@ -448,10 +450,16 @@ const acoes = {
     janela.close(); await recarregar()
   },
   atualizar: async b => {
-    b.disabled = true; b.textContent = E.ligado ? 'Lendo o banco…' : 'Atualizando…'
-    try { if (E.ligado) await lerBanco(true); else { await recarregar(); avisar('Tudo atualizado') } } finally { if (b.isConnected) desenhar() }
+    b.disabled = true; b.classList.add('lendo'); $('span', b).textContent = 'Atualizando…'
+    try {
+      if (!E.ligado) { await recarregar(); return avisar('Tudo atualizado') }
+      let n
+      // Se o banco falhar, o que está salvo ainda é recarregado.
+      try { n = await lerBanco() } catch (e) { await recarregar(); console.error(e); return avisar(`Recarreguei o que está salvo, mas não li o banco. ${e.message}`, true) }
+      avisar(`Tudo atualizado. ${novidades(n)}`)
+    } finally { if (b.isConnected) desenhar() }
   },
-  'ler-banco': async b => { b.disabled = true; b.textContent = 'Lendo o banco…'; try { await lerBanco(true) } finally { if (b.isConnected) desenhar() } },
+  'ler-banco': async b => { b.disabled = true; b.textContent = 'Lendo o banco…'; try { avisar(novidades(await lerBanco())) } finally { if (b.isConnected) desenhar() } },
   avisos: async b => {
     // O iPhone só mostra o pedido se ele vier direto do toque.
     const deixou = await Notification.requestPermission()
