@@ -1,7 +1,7 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
 import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from '../tranca.js'
-import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, orcamento, doMesmoNome, duvidas, criadas, semLoja, origem, semLugar, noOrcamento, tirarDe, lugares, categoriaDoLugar, pedaco, chave, jaLancados } from './contas.js'
+import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, faturas, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, orcamento, doMesmoNome, duvidas, criadas, semLoja, origem, semLugar, noOrcamento, tirarDe, lugares, categoriaDoLugar, pedaco, chave, jaLancados } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -90,22 +90,36 @@ const porCategoria = (l, kind, total) => l.map(([c, v]) => `<button class="corpo
 const verTudo = (aba, n) => `<button class="ver-tudo" data-a="aba" data-v="${aba}">${n}${icone('ir')}</button>`
 const temPlano = o => E.mes >= mesDe(hoje()) && (o.itens.length || o.dividas.valor)
 const grande = c => { const [a, b] = rs(Math.abs(c)).split(','); return `${c < 0 ? '−' : ''}${a}<span>,${b}</span>` }
-// A conta do mês: o que entra, menos o orçado e o reservado.
+const lado = (n, x) => `<div><dt>${n}</dt><dd>${rs(x)}</dd></div>`
+const andamento = (texto, v, max) => { const pc = Math.round(v / max * 100); return `<div class="andamento"><div><span>${texto}</span><b>${pc}%</b></div><span class="barra"><i style="width:${Math.max(0, Math.min(100, pc))}%"></i></span></div>` }
+// Mês que ainda vai chegar: o planejado. Mês atual e passados: o que entrou e saiu de verdade, com a fatura que vence neles.
 function cartaoSaldo(o, real) {
-  const plano = temPlano(o), v = plano ? o.sobra : real.sobrou, aberto = E.mes >= mesDe(hoje()), gastos = plano ? o.orcado - o.dividas.valor : real.gastou, m = nomeMes(E.mes)
-  const frase = v < 0 ? aberto ? `Deve faltar em ${m}` : `Faltou em ${m}` : aberto ? `Livre em ${m}` : `Sobrou em ${m}`
-  const lado = (n, x) => `<div><dt>${n}</dt><dd>${rs(x)}</dd></div>`, pc = gastos > 0 ? Math.round(o.gastou / gastos * 100) : 0
-  return `<section class="saldo"><p>${frase}</p><strong>${grande(v)}</strong>
-    ${plano && gastos ? `<div class="andamento"><div><span>Já gasto ${rs(o.gastou)}</span><b>${pc}%</b></div><span class="barra"><i style="width:${Math.max(0, Math.min(100, pc))}%"></i></span></div>` : ''}
-    <dl>${lado('Entradas', o.entradas)}${lado(plano ? 'Orçado' : 'Gastos', gastos)}${plano ? lado('Reservado', o.dividas.valor) : lado('Guardado', real.guardou)}</dl></section>`
+  const m = nomeMes(E.mes), agora = mesDe(hoje()), gastos = o.orcado - o.dividas.valor
+  if (E.mes > agora && temPlano(o)) return `<section class="saldo"><p>${o.sobra < 0 ? 'Deve faltar' : 'Livre'} em ${m}</p><strong>${grande(o.sobra)}</strong>
+    ${gastos && o.gastou ? andamento(`Já gasto ${rs(o.gastou)}`, o.gastou, gastos) : ''}<dl>${lado('Entradas', o.entradas)}${lado('Orçado', gastos)}${lado('Reservado', o.dividas.valor)}</dl></section>`
+  const atual = E.mes === agora, v = atual ? real.sobrou - real.previsto : real.sobrou
+  const vai = real.previstas.filter(p => p.dia >= hoje()).reduce((t, p) => t + p.valor, 0)
+  const vem = atual ? [vai && `ainda deve entrar ${rs(vai)}`, real.previsto > vai && `não chegaram ${rs(real.previsto - vai)} de entradas previstas`, real.falta && `falta pagar ${rs(real.falta)} em contas`].filter(Boolean).join(' e ') : ''
+  return `<section class="saldo"><p>${atual ? `Saldo de ${m} até agora` : E.mes > agora ? `Previsto para ${m}` : `${v < 0 ? 'Faltou' : 'Sobrou'} em ${m}`}</p><strong>${grande(v)}</strong>
+    <dl>${lado('Entrou', atual ? real.entrou : real.entrou + real.previsto)}${lado('Débito e Pix', real.saiu - real.naFatura)}${lado('Fatura', real.naFatura)}${real.guardou ? lado('Guardado', real.guardou) : ''}</dl>
+    ${vem ? `<p class="vem">${vem[0].toUpperCase() + vem.slice(1)}.</p>` : ''}
+    ${atual && gastos > 0 ? andamento(`Gastos ${rs(o.gastou)} de ${rs(gastos)}`, o.gastou, gastos) : ''}</section>`
+}
+// A compra conta no mês em que foi feita; a fatura, no mês em que sai da conta.
+function cartaoFaturas(real) {
+  const l = faturas(E, E.mes, E.quem, hoje()), varios = new Set(l.map(f => f.id)).size > 1
+  if (!l.length) return ''
+  return `<section class="cartao"><h2><span>Cartão de crédito</span>${verTudo('cartoes', 'Cartões')}</h2>${real.noCartao ? `<p class="nota">Compras de ${nomeMes(E.mes)} no cartão: <b>${rs(real.noCartao)}</b>. Já estão nos gastos por categoria.</p>` : ''}<ul>${l.map(f => {
+    const estado = f.pago ? 'Paga' : f.atual ? `Se formando, fecha dia ${f.fecha}` : f.aberta ? 'Ainda vai receber compras' : 'Fechada'
+    return `<li class="item"><button class="corpo" data-a="fatura" data-v="${f.mes}"><b>${f.mes === E.mes ? 'Sai' : 'Vai sair'} da conta em ${nomeMes(f.mes)}</b><small>${varios ? `${esc(f.nome)} · ` : ''}${estado} · vence ${fmt(f.vence, { day: 'numeric', month: 'short' }).replace('.', '')}</small></button><span class="valor">${rs(f.valor)}</span></li>` }).join('')}</ul></section>`
 }
 // Cada real que entra, dividido entre as maiores categorias, a reserva e o que fica livre.
-function cartaoDivisao(o, real) {
-  const plano = temPlano(o), cats = plano ? o.categorias.map(c => [c.nome, c.orcado]) : real.categorias, cinco = cats.slice(0, 5), resto = cats.slice(5).reduce((t, c) => t + c[1], 0), livre = Math.max(0, plano ? o.sobra : real.sobrou)
+function cartaoDivisao(o, real, plano) {
+  const cats = plano ? o.categorias.map(c => [c.nome, c.orcado]) : real.categorias, cinco = cats.slice(0, 5), resto = cats.slice(5).reduce((t, c) => t + c[1], 0), livre = plano ? Math.max(0, o.sobra) : 0
   const partes = [...cinco.map(([n, v], i) => [n, v, `s${i + 1}`]), ['Demais categorias', resto, 's-resto'], ['Reservado', plano ? o.dividas.valor : 0, 's-reserva'], ['Livre', livre, 's-livre']].filter(p => p[1] > 0), total = partes.reduce((t, p) => t + p[1], 0)
   if (!cats.length) return ''
   const pc = v => `${Math.round(v / total * 100)}%`
-  return `<section class="cartao divisao"><h2>Para onde vai o dinheiro</h2><div class="fatias" aria-hidden="true">${partes.map(([n, v, k]) => `<i class="${k}" style="flex-grow:${v}" title="${esc(n)}: ${rs(v)}, ${pc(v)}"></i>`).join('')}</div>
+  return `<section class="cartao divisao"><h2>Para onde ${plano ? 'vai' : 'foi'} o dinheiro</h2><div class="fatias" aria-hidden="true">${partes.map(([n, v, k]) => `<i class="${k}" style="flex-grow:${v}" title="${esc(n)}: ${rs(v)}, ${pc(v)}"></i>`).join('')}</div>
     <ul>${partes.map(([n, v, k]) => `<li><i class="${k}"></i><span>${esc(n)}</span><b>${rs(v)}</b><small>${pc(v)}</small></li>`).join('')}</ul></section>`
 }
 function telaResumo() {
@@ -113,12 +127,12 @@ function telaResumo() {
   const orcado = new Map(plano ? o.categorias.map(c => [c.nome, c.orcado]) : []), gasto = new Map(r.categorias)
   const cats = [...new Set([...gasto.keys(), ...orcado.keys()])].map(c => [c, gasto.get(c) ?? 0, orcado.get(c) ?? 0]).sort((a, b) => Math.max(b[1], b[2]) - Math.max(a[1], a[2]))
   const linhaCat = ([c, g, v]) => `<button class="corpo meta com-selo" ${g ? `data-a="detalhe" data-v="gasto:${esc(c)}"` : 'data-a="aba" data-v="orcamento"'}>${selo(c)}<div class="medida"><div class="linha"><span>${esc(c)}</span><strong>${rs(g)}</strong></div>${v ? `<span class="barra"><i class="${g > v ? 'passou' : ''}" style="width:${Math.max(0, Math.min(100, g / v * 100))}%"></i></span>` : ''}<small>${!v ? plano ? 'Sem orçamento' : `${Math.round(g / r.gastou * 100)}% dos gastos` : g > v ? `<span class="atraso">Passou ${rs(g - v)}</span> de ${rs(v)}` : `Restam ${rs(v - g)} de ${rs(v)}`}</small></div></button>`
-  const detalhes = [plano && `Pelo que já foi lançado, ${r.sobrou < 0 ? 'faltam' : 'sobram'} <b>${rs(Math.abs(r.sobrou))}</b>.`, r.guardou && plano && `Guardado no mês: ${rs(r.guardou)}.`, r.previsto && `A conta inclui ${rs(r.previsto)} de entradas previstas, que ainda não chegaram.`, r.eventual && `${rs(r.eventual)} do que entrou é eventual.`,
+  const detalhes = [(r.noCartao || r.naFatura) && 'A compra no cartão entra nos gastos no dia em que foi feita. O dinheiro só sai da conta quando a fatura vence, quase sempre no mês seguinte. Por isso o total de gastos e o que saiu da conta são diferentes, e nada é somado duas vezes.', E.mes > agora && r.previsto && `A conta inclui ${rs(r.previsto)} de entradas previstas, que ainda não chegaram.`, r.eventual && `${rs(r.eventual)} do que entrou é eventual.`,
     r.falta && `Ainda há ${rs(r.falta)} em contas a pagar.`, r.oculto && `${rs(r.oculto)} em gastos ocultos estão fora desta conta.`].filter(Boolean)
   return `${topo(`Olá, ${esc(nomeMeu())}`, { tudo: 'Veja como está o mês', meu: 'Só o que é particular seu', casa: 'O que os dois dividem' }[E.quem])}${barraMes()}
-    ${avisoBanco()}<div class="painel-inicio"><div>${cartaoSaldo(o, r)}
-    <section class="cartao gastos"><h2><span>Gastos por categoria</span>${plano ? verTudo('orcamento', 'Orçamento') : `<span>${rs(r.gastou)}</span>`}</h2>${cats.map(linhaCat).join('') || '<p class="vazio">Nenhum gasto neste mês.</p>'}</section></div><div>
-    ${cartaoDivisao(o, r)}
+    ${avisoBanco()}<div class="painel-inicio"><div>${cartaoSaldo(o, r)}${cartaoFaturas(r)}
+    <section class="cartao gastos"><h2><span>Gastos por categoria</span>${plano ? verTudo('orcamento', 'Orçamento') : `<span>${rs(r.gastou)}</span>`}</h2>${r.gastou ? `<p class="nota">Débito, Pix e compras no cartão feitas em ${nomeMes(E.mes)}: <b>${rs(r.gastou)}</b></p>` : ''}${cats.map(linhaCat).join('') || '<p class="vazio">Nenhum gasto neste mês.</p>'}</section></div><div>
+    ${cartaoDivisao(o, r, plano && E.mes > agora)}
     ${contas.length ? `<section class="cartao"><h2><span>Contas a pagar</span>${verTudo('contas', 'Ver todas')}</h2><ul>${contas.slice(0, 3).map(linhaConta).join('')}</ul></section>` : ''}
     <section class="cartao"><h2><span>Entradas</span><span>${rs(r.entrou + r.previsto)}</span></h2><ul>
       ${r.entradas.map(([c, v]) => `<li class="item"><button class="corpo" data-a="detalhe" data-v="entrada:${esc(c)}"><b>${esc(c)}</b><small>Já entrou</small></button><span class="valor mais-dinheiro">${rs(v)}</span></li>`).join('')}
@@ -134,7 +148,7 @@ function telaAnalitico() {
   const ops = [['', 'Tudo'], ...(sem || kind === 'lugar' ? [['lugar', `Débitos sem o lugar (${sem})`]] : []), ['gasto', 'Todos os gastos'], ...r.categorias.map(([c]) => [`gasto:${c}`, `Gastos: ${c}`]), ['entrada', 'Todas as entradas'], ...r.entradas.map(([c]) => [`entrada:${c}`, `Entradas: ${c}`])]
   if (!ops.some(([k]) => k === E.filtro)) ops.push([E.filtro, `${tipos[kind]}: ${cat}`])
   const total = k => soma(l.filter(x => x.kind === k)), partes = Object.keys(tipos).filter(total).map(k => `${tipos[k]} ${rs(total(k))}`)
-  return `${topo('Extrato', 'Tudo o que entrou e saiu, dia por dia')}${barraMes()}
+  return `${topo('Extrato', 'Entradas e gastos, pelo dia da compra')}${barraMes()}
     <section class="cartao">${campo('Mostrar', `<select data-filtro>${opcoes(ops.map(([k, n]) => [esc(k), n]), esc(E.filtro))}</select>`)}
       <p class="nota">${l.length} ${l.length === 1 ? 'lançamento' : 'lançamentos'}${partes.length ? ` · ${partes.join(' · ')}` : ''}. Toque em um lançamento para trocar a categoria, ocultar ou editar.</p>
       ${l.length ? [...new Set(l.map(x => x.date))].map(d => { const dia = l.filter(x => x.date === d); return `<h3 class="dia-lista"><span>${fmt(d, { weekday: 'short', day: 'numeric', month: 'long' })}</span>${soma(dia.filter(x => x.kind === 'gasto')) ? `<span>${rs(soma(dia.filter(x => x.kind === 'gasto')))}</span>` : ''}</h3><ul>${dia.map(x => linhaLancamento(x, true)).join('')}</ul>` }).join('') : '<p class="vazio">Nada lançado aqui. Toque no + para começar.</p>'}
@@ -208,7 +222,7 @@ function telaOrcamento() {
   const todas = l.length > 0 && l.every(c => E.abertas.has(c.nome))
   const conta = (n, v, k = '') => `<div class="${k}"><dt>${n}</dt><dd>${rs(v)}</dd></div>`
   return `${topo('Orçamento', 'Quanto você planeja gastar em cada coisa')}${barraMes()}<div class="painel-orcamento"><div>
-    <section class="cartao"><dl class="extrato">${conta('Entradas', o.entradas)}${conta('− Gastos', o.orcado - o.dividas.valor)}${o.dividas.valor ? conta(`− Reservado (${o.dividas.percentual.toLocaleString('pt-BR')}%)`, o.dividas.valor) : ''}${conta(o.sobra < 0 ? 'Falta' : 'Livre', Math.abs(o.sobra), o.sobra < 0 ? 'final atraso' : 'final')}</dl></section><div class="so-computador">${cartaoDivisao(o, resumo(E, E.mes, E.quem, agora))}</div></div><div>
+    <section class="cartao"><dl class="extrato">${conta('Entradas', o.entradas)}${conta('− Gastos', o.orcado - o.dividas.valor)}${o.dividas.valor ? conta(`− Reservado (${o.dividas.percentual.toLocaleString('pt-BR')}%)`, o.dividas.valor) : ''}${conta(o.sobra < 0 ? 'Falta' : 'Livre', Math.abs(o.sobra), o.sobra < 0 ? 'final atraso' : 'final')}</dl></section><div class="so-computador">${cartaoDivisao(o, resumo(E, E.mes, E.quem, agora), temPlano(o))}</div></div><div>
     ${E.tirado ? `<p class="desfazer" role="status"><span>${esc(E.tirado.title)} saiu do orçamento</span><button data-a="desfazer">Desfazer</button></p>` : ''}
     <section class="cartao"><h2><span>Gastos do mês</span>${l.length > 1 ? `<button data-a="abrir-todas" data-v="${todas ? '' : 1}">${todas ? 'Fechar tudo' : 'Abrir tudo'}</button>` : ''}</h2>${l.length ? l.map(c => `<details class="orcada" data-categoria="${esc(c.nome)}" ${E.abertas.has(c.nome) ? 'open' : ''}><summary class="com-selo">${selo(c.nome)}${futuro ? `<div class="medida"><div class="linha"><span>${esc(c.nome)}</span><strong>${rs(c.orcado)}</strong></div><small>${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}</small></div>` : medida(c.nome, c.gasto, c.orcado, `${rs(c.gasto)} <small>de ${rs(c.orcado)}</small>`)}</summary><ul>${c.itens.map(itemOrcado).join('')}</ul></details>`).join('') : '<p class="vazio">Nada no orçamento deste mês.</p>'}
       <button class="largo" data-a="nova" data-v="orcamento">+ Item no orçamento</button>${montar ? `<button class="principal largo" data-a="montar-orcamento" data-v="${base}">Montar com base em ${nomeMes(base)}</button>` : ''}</section>
@@ -416,6 +430,7 @@ const acoes = {
     b.disabled = true; b.textContent = `Lendo ${nomeMes(b.dataset.v)} no banco…`
     try { const { itens } = await api.banco({ acao: 'orcamento', mes: b.dataset.v }); await recarregar(); avisar(itens ? `${itens} itens no orçamento` : 'Não achei gastos nesse mês') } finally { if (b.isConnected) desenhar() }
   },
+  fatura: b => { E.mes = b.dataset.v; E.aba = 'cartoes'; E.tirado = null; desenhar(); scrollTo(0, 0) },
   'abrir-todas': b => { E.abertas = new Set(b.dataset.v ? orcamento(E, E.mes, E.quem, mesDe(hoje())).categorias.map(c => c.nome) : []); desenhar() },
   fixar: async b => {
     const x = noOrcamento(E, b.dataset.id), fixo = !x.last_month
@@ -533,8 +548,8 @@ const envios = {
       else {
         const n = c ? Number(d.parts) : 1, grupo = n > 1 ? crypto.randomUUID() : null
         await api.criar('fin_entries', parcelar(v, n, c && n > 1 ? Number(d.de) : 1).map((p, i) => ({ ...base, kind: d.kind, amount: reais(p.valor), date: d.date, month: somarMes(mes, i), card_id: c?.id ?? null, group_id: grupo, part: p.part, parts: n })))
-        E.mes = mes; E.quem = 'tudo'
-        if (c && mes !== mesDe(hoje())) avisar(`Entrou na fatura de ${nomeMes(mes)}`)
+        E.mes = c && E.aba !== 'cartoes' ? mesDe(d.date) : mes; E.quem = 'tudo'
+        if (c) avisar(`Entrou na fatura de ${nomeMes(mes)}`)
       }
     }
     if (x && d.category) await api.ajustar(E.lancamentos.filter(l => l.id === x.id || (x.group_id && l.group_id === x.group_id)).map(l => l.id), { category: d.category })

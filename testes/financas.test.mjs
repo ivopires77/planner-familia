@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, C, criarBanco } from './banco.mjs'
 import { planejar } from '../supabase/functions/agenda/nucleo.js'
-import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento, tirarDe, semLugar, lugares, categoriaDoLugar } from '../app/financas/contas.js'
+import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento, tirarDe, semLugar, lugares, categoriaDoLugar, mesDaCompra, faturas } from '../app/financas/contas.js'
 let como, fam
 const um = async (u, sql, p) => (await como(u, sql, p))[0]
 const lancar = (u, x) => um(u, `insert into fin_entries(${Object.keys(x)}) values(${Object.keys(x).map((_, i) => `$${i + 1}`)}) returning *`, Object.values(x))
@@ -74,16 +74,31 @@ test('faturas, parcelas e valores', () => {
   assert.equal(somarMes('2026-12-01', 1), '2027-01-01')
 })
 test('resumo do mês não conta a fatura nem a conta duas vezes', () => {
-  const m = '2027-01-01', e = (kind, amount, x = {}) => ({ kind, amount, month: m, category: 'Mercado', shared: true, owner_id: 'a', ...x })
-  const d = { cartoes: [{ id: 'c', name: 'N', due_day: 10, shared: true }], faturas: [], contas: [{ id: 'b1', title: 'Luz', amount: 100, due_day: 5, first_month: m, shared: true }, { id: 'b2', title: 'Água', amount: 50, due_day: 5, first_month: m, shared: true }],
-    lancamentos: [e('entrada', 1000), e('gasto', 200, { card_id: 'c' }), e('gasto', 110.1, { bill_id: 'b1', category: 'Casa' }), e('guardar', 100, { saving_id: 's' }), e('gasto', 30, { shared: false })] }
+  const m = '2027-01-01', e = (kind, amount, x = {}) => ({ kind, amount, date: '2027-01-05', month: m, part: 1, parts: 1, category: 'Mercado', shared: true, owner_id: 'a', ...x })
+  const d = { cartoes: [{ id: 'c', name: 'N', closing_day: 28, due_day: 10, shared: true }], faturas: [], contas: [{ id: 'b1', title: 'Luz', amount: 100, due_day: 5, first_month: m, shared: true }, { id: 'b2', title: 'Água', amount: 50, due_day: 5, first_month: m, shared: true }],
+    lancamentos: [e('entrada', 1000), e('gasto', 200, { card_id: 'c', date: '2026-12-10' }), e('gasto', 110.1, { bill_id: 'b1', category: 'Casa' }), e('guardar', 100, { saving_id: 's' }), e('gasto', 30, { shared: false })] }
   const r = resumo(d, m, 'casa')
-  assert.deepEqual([r.entrou, r.gastou, r.guardou, r.sobrou, r.falta], [100000, 31010, 10000, 58990, 5000])
+  assert.deepEqual([r.entrou, r.gastou, r.saiu, r.naFatura, r.guardou, r.sobrou, r.falta], [100000, 11010, 31010, 20000, 10000, 58990, 5000])
   assert.equal(resumo(d, m, 'meu').gastou, 3000)
   assert.deepEqual(contasDoMes(d, m).map(c => [c.nome, c.valor, c.pago]), [['Água', 5000, false], ['Luz', 11010, true], ['Fatura N', 20000, false]])
-  assert.equal(usoDoLimite(d, { category: 'Mercado', shared: true }, m), 20000)
+  assert.deepEqual(['2026-12-01', m].map(x => usoDoLimite(d, { category: 'Mercado', shared: true }, x)), [20000, 0])
 })
 
+test('cartão: a compra conta no mês dela e a fatura no mês em que vence', () => {
+  const c = { id: 'c', name: 'N', closing_day: 30, due_day: 5, shared: false }, c2 = { ...c, id: 'c2', closing_day: 3, due_day: 10 }, dez = '2026-12-01', jan = '2027-01-01', fev = '2027-02-01'
+  const e = (id, amount, date, month, o = {}) => ({ id, kind: 'gasto', amount, date, month, card_id: 'c', part: 1, parts: 1, category: 'Mercado', shared: false, ...o })
+  const d = { cartoes: [c, c2], faturas: [{ card_id: 'c', month: dez }], contas: [], banco: [], lancamentos: [e('1', 100, '2026-11-10', dez), e('2', 40, '2026-12-10', jan), e('3', 7, '2026-12-30', fev), e('4', 20, '2026-12-11', dez, { card_id: null }),
+    ...[0, 1, 2].map(i => e(`p${i}`, 10, '2026-12-05', somarMes(jan, i), { part: i + 1, parts: 3, group_id: 'g' })), e('x', 500, '2026-12-10', jan, { hidden: true })] }
+  assert.deepEqual(d.lancamentos.slice(4, 7).map(x => mesDaCompra(d, x)), [dez, jan, fev])
+  // Quando o banco manda a data de cada parcela, dá no mesmo.
+  assert.equal(mesDaCompra(d, e('b', 10, '2027-01-07', fev, { part: 2, parts: 3 })), jan)
+  assert.deepEqual([mesDaCompra(d, e('c', 1, '2026-12-02', dez, { card_id: 'c2' })), mesDaCompra(d, e('c', 1, '2026-12-04', jan, { card_id: 'c2' }))], [dez, dez])
+  const v = m => { const r = resumo(d, m, 'tudo'); return [r.gastou, r.noCartao, r.saiu, r.naFatura] }
+  assert.deepEqual([v(dez), v(jan)], [[7700, 5700, 12000, 10000], [1000, 1000, 5000, 5000]])
+  const f = (m, dia) => faturas(d, m, 'tudo', dia).map(x => [x.mes, x.valor, x.vence, x.atual, x.pago])
+  assert.deepEqual(f(dez, '2026-12-15'), [[dez, 10000, '2026-12-05', false, true], [jan, 5000, '2027-01-05', true, false]])
+  assert.deepEqual(f(dez, '2026-12-30').at(-1), [fev, 1700, '2027-02-05', true, false])
+})
 test('conta tirada do resumo: gastos saem, entradas ficam', () => {
   const m = '2027-01-01', e = (id, kind, amount) => ({ id, kind, amount, month: m, category: 'Outros', shared: false }), b = (entry_id, source, kind = 'gasto') => ({ entry_id, source, kind })
   const d = { cartoes: [], faturas: [], contas: [], lancamentos: [e('1', 'gasto', 10), e('2', 'gasto', 20), e('3', 'entrada', 50), e('4', 'gasto', 5)], banco: [b('1', 'x'), b('2', 'y'), b('3', 'x', 'entrada'), b(null, 'x')], ligado: { hidden: ['x'] } }

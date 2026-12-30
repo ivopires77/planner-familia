@@ -42,7 +42,7 @@ button.com-selo.meta{border:0;border-radius:0;padding:0;background:none}.cartao>
 .menu ul{margin:0!important}.menu li+li{border-top:1px solid var(--linha)}.menu button{display:flex;align-items:center;gap:14px;width:100%;min-height:70px;border:0;background:none;padding:8px 0;text-align:left}.menu button>span:nth-child(2){flex:1;min-width:0}.menu b,.menu small{display:block}.menu button>svg{color:var(--suave);width:18px;height:18px}
 nav{border:0;box-shadow:0 -1px 0 var(--linha);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}.marca,nav .so-largo,nav .mais span{display:none}nav .mais{width:52px;height:52px;border-radius:18px;margin:0 6px}nav button svg{width:23px;height:23px}
 :root[data-modo=escuro] .seg [aria-pressed=true]{background:#3a3c42}.so-computador{display:none}
-@media(max-width:999px){.painel-inicio,.painel-inicio>div{display:flex;flex-direction:column}.painel-inicio>div{display:contents}.painel-inicio>div>*{order:2}.painel-inicio .saldo{order:0}.painel-inicio .divisao{order:1}}
+@media(max-width:999px){.painel-inicio,.painel-inicio>div{display:flex;flex-direction:column}.painel-inicio>div{display:contents}.painel-inicio>div>*{order:2}.painel-inicio .saldo{order:0}.painel-inicio .saldo+.cartao:not(.gastos){order:0}.painel-inicio .divisao{order:1}}
 @media(min-width:760px){.orcado{display:flex;align-items:center;gap:16px}.orcado>.linha{flex:1;align-items:center}.orcado .botoes{margin:0;flex:none}.orcado .botoes button{flex:none;padding:6px 12px}}
 @media(min-width:1000px){
   nav{inset:0 auto 0 0;width:248px;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:2px;padding:24px 14px;box-shadow:1px 0 0 var(--linha);overflow-y:auto}
@@ -56,3 +56,4 @@ nav{border:0;box-shadow:0 -1px 0 var(--linha);padding:6px 6px calc(6px + env(saf
 @media(max-width:360px){.saldo dd{font-size:.82rem}.barra-topo .seg button{padding:6px 7px;font-size:.84rem}.setas button{width:28px}}
 .atualizar{flex:none;margin-left:auto;display:flex;align-items:center;gap:9px;min-height:48px;padding:6px 14px 6px 12px;border-color:transparent;font-weight:600;font-size:.92rem;text-align:left;line-height:1.2}.atualizar small{display:block;font-weight:400;font-size:.76rem}.atualizar svg{color:var(--forte);width:20px;height:20px}.lendo svg{animation:gira 1s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.lendo svg{animation:none}}
 header>div{min-width:0}@media(max-width:480px){.voltar~.atualizar{padding:0 14px}.voltar~.atualizar span{display:none}}
+.saldo .vem{font-size:.92rem;opacity:.9;margin-top:14px}
