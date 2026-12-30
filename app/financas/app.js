@@ -1,7 +1,7 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
 import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from '../tranca.js'
-import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, planoDeDividas, orcamento, doMesmoNome, duvidas, criadas, semLoja, origem, semLugar, noOrcamento, tirarDe, lugares, categoriaDoLugar, pedaco, chave, jaLancados } from './contas.js'
+import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, orcamento, doMesmoNome, duvidas, criadas, semLoja, origem, semLugar, noOrcamento, tirarDe, lugares, categoriaDoLugar, pedaco, chave, jaLancados } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -14,7 +14,7 @@ const GASTOS = ['Mercado', 'Casa', 'Filhos', 'Escola', 'Saúde', 'Transporte', '
 // As categorias criadas pela pessoa são as que já estão em uso em algum lugar.
 const categoriasDe = kind => { const base = kind === 'entrada' ? ENTRADAS : GASTOS; return [...base, ...criadas(E, kind).filter(c => !base.includes(c))] }
 const tema = window.tema, app = $('#app'), janela = $('#janela')
-const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', avisos: false, pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], dividas: [], orcamentos: [], parteDividas: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set(), abertas: new Set(), abriu: false, tirado: null }
+const E = { eu: null, aba: 'resumo', mes: mesDe(hoje()), quem: 'tudo', filtro: '', avisos: false, pessoas: [], cartoes: [], contas: [], economias: [], limites: [], previsoes: [], orcamentos: [], parteDividas: [], lancamentos: [], faturas: [], banco: [], regras: [], ligado: null, puladas: new Set(), abertas: new Set(), abriu: false, tirado: null }
 
 let relogio
 function avisar(m, erro) {
@@ -55,17 +55,18 @@ function sincronizar() {
 
 // ---------- telas ----------
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
-  resumo: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10M10 19.5V14h4v5.5"/>', dividas: '<path d="M5 21V4M5 5h13l-2.5 4L18 13H5"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', banco: '<path d="M4 10l8-5 8 5zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16"/>', ir: '<path d="M9 6l6 6-6 6"/>', volta: '<path d="M15 6l-6 6 6 6"/>',
-  Mercado: '<path d="M3 5h2.5l2 10h9.5l2-7H6.5"/><circle cx="9" cy="19" r="1.2"/><circle cx="16" cy="19" r="1.2"/>', Casa: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10"/>', Transporte: '<path d="M5 16v-4l2-5h10l2 5v4zM5 12h14M7 16v2M17 16v2"/>', Saúde: '<path d="M12 20s-7.5-4.5-7.5-10A4 4 0 0 1 12 7.5 4 4 0 0 1 19.5 10c0 5.5-7.5 10-7.5 10z"/>', Lazer: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5v7l5.5-3.5z"/>', Estudos: '<path d="M12 6.5C10 5 7 5 4 5.5v13c3-.5 6-.5 8 1 2-1.5 5-1.5 8-1v-13c-3-.5-6-.5-8 1zM12 6.5v13"/>', Roupas: '<path d="M9 4 4 7l2 4 2-1v10h8V10l2 1 2-4-5-3a3 3 0 0 1-6 0z"/>', Filhos: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.5-4 3.5-6 7-6s6.5 2 7 6"/>', geral: '<path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8.5 8.5h.01"/>', orcamento: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>', analitico: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>', contas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>', cartoes: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
+  resumo: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10M10 19.5V14h4v5.5"/>', fixo: '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5"/>', editar: '<path d="M5 19l.8-3.6L16 5.2 18.8 8 8.6 18.2zM14 7.2 16.8 10"/>', tirar: '<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', ir: '<path d="M9 6l6 6-6 6"/>', volta: '<path d="M15 6l-6 6 6 6"/>',
+  conferir: '<path d="M4 10l8-5 8 5zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16"/>', Mercado: '<path d="M3 5h2.5l2 10h9.5l2-7H6.5"/><circle cx="9" cy="19" r="1.2"/><circle cx="16" cy="19" r="1.2"/>', Casa: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9.5h11V10"/>', Transporte: '<path d="M5 16v-4l2-5h10l2 5v4zM5 12h14M7 16v2M17 16v2"/>', Saúde: '<path d="M12 20s-7.5-4.5-7.5-10A4 4 0 0 1 12 7.5 4 4 0 0 1 19.5 10c0 5.5-7.5 10-7.5 10z"/>', Lazer: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.5v7l5.5-3.5z"/>', Estudos: '<path d="M12 6.5C10 5 7 5 4 5.5v13c3-.5 6-.5 8 1 2-1.5 5-1.5 8-1v-13c-3-.5-6-.5-8 1zM12 6.5v13"/>', Roupas: '<path d="M9 4 4 7l2 4 2-1v10h8V10l2 1 2-4-5-3a3 3 0 0 1-6 0z"/>', Filhos: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.5-4 3.5-6 7-6s6.5 2 7 6"/>', geral: '<path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8.5 8.5h.01"/>', orcamento: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>', analitico: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>', contas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>', cartoes: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>',
   planos: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".6"/>', mais: '<path d="M12 5v14M5 12h14"/>', entrada: '<path d="M12 4v14M6 12l6 6 6-6"/>', gasto: '<path d="M12 20V6M6 12l6-6 6 6"/>',
   ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 }[k]}</svg>`
 const FILHAS = { contas: 'Contas a pagar', cartoes: 'Cartões', planos: 'Limites e economias', conferir: 'Do banco', ajustes: 'Ajustes' }
-const topo = (titulo, sub) => `<header class="${FILHAS[E.aba] ? 'filha' : ''}">${FILHAS[E.aba] ? `<button data-a="aba" data-v="menu" aria-label="Voltar para Mais">${icone('volta')}</button>` : ''}<div><h1>${titulo}</h1><p>${sub}</p></div></header>`
+const nomeMeu = () => E.pessoas.find(p => p.user_id === E.eu.id)?.name ?? ''
+const topo = (titulo, sub) => `<header>${FILHAS[E.aba] ? `<button class="voltar" data-a="aba" data-v="menu" aria-label="Voltar para Mais">${icone('volta')}</button>` : ''}<div><h1>${titulo}</h1><p>${sub}</p></div></header>`
 const ICONES = { Escola: 'Estudos', Streaming: 'Lazer', 'Salário': 'entrada', Extra: 'entrada' }
 const selo = c => `<span class="selo">${icone(['Mercado', 'Casa', 'Transporte', 'Saúde', 'Lazer', 'Estudos', 'Roupas', 'Filhos'].includes(c) ? c : ICONES[c] ?? 'geral')}</span>`
 const seg = (a, k, ops, v) => `<div class="seg" role="group">${Object.entries(ops).map(([i, n]) => `<button data-a="${a}" data-k="${k}" data-v="${i}" aria-pressed="${v === i}">${n}</button>`).join('')}</div>`
-const barraMes = () => `<div class="barra-topo">${seg('ver', 'quem', { tudo: 'Tudo', meu: 'Só meu', casa: 'Da casa' }, E.quem)}<div class="setas"><button data-a="mes" data-v="-1" aria-label="Mês anterior">‹</button><button data-a="mes" data-v="1" aria-label="Próximo mês">›</button></div></div>`
+const barraMes = () => `<div class="barra-topo">${seg('ver', 'quem', { tudo: 'Tudo', meu: 'Só meu', casa: 'Da casa' }, E.quem)}<div class="setas"><button data-a="mes" data-v="-1" aria-label="Mês anterior">${icone('volta')}</button><b>${nomeMes(E.mes, { month: 'short' }).replace('.', '')} ${E.mes.slice(0, 4)}</b><button data-a="mes" data-v="1" aria-label="Próximo mês">${icone('ir')}</button></div></div>`
 const dono = x => x.shared ? '<span class="etiqueta">Da casa</span>' : 'Só você vê'
 const medida = (nome, valor, max, texto) => `<div class="medida"><div class="linha"><span>${esc(nome)}</span><strong>${texto}</strong></div><span class="barra"><i class="${valor > max ? 'passou' : ''}" style="width:${max ? Math.max(0, Math.min(100, valor / max * 100)) : 0}%"></i></span></div>`
 const nomeCartao = id => E.cartoes.find(c => c.id === id)?.name ?? 'Cartão'
@@ -73,51 +74,56 @@ const nomeCartao = id => E.cartoes.find(c => c.id === id)?.name ?? 'Cartão'
 function desenhar() {
   const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === (FILHAS[E.aba] ? 'menu' : E.aba) ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(E.pessoas.find(p => p.user_id === E.eu.id).name)}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
-    <main>${{ resumo: telaResumo, analitico: telaAnalitico, orcamento: telaOrcamento, contas: telaContas, cartoes: telaCartoes, planos: telaPlanos, dividas: telaDividas, menu: telaMenu, conferir: telaConferir, ajustes: telaAjustes }[E.aba]()}</main>
-    <nav>${aba('resumo', 'Início')}${aba('orcamento', 'Orçamento')}${aba('analitico', 'Extrato')}${aba('dividas', 'Dívidas')}${aba('menu', 'Mais')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button></nav>`
+    <main>${{ resumo: telaResumo, analitico: telaAnalitico, orcamento: telaOrcamento, contas: telaContas, cartoes: telaCartoes, planos: telaPlanos, menu: telaMenu, conferir: telaConferir, ajustes: telaAjustes }[E.aba]()}</main>
+    <nav><div class="marca"><img src="logo.svg" alt="" width="36" height="36"><b>Finanças<small>da casa</small></b></div>${aba('resumo', 'Início')}${aba('orcamento', 'Orçamento')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}<span>Adicionar</span></button>${aba('analitico', 'Extrato')}${aba('menu', 'Mais')}${Object.entries(FILHAS).map(([k, n]) => `<button class="so-largo" data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`).join('')}</nav>`
 }
 function linhaLancamento(x, rapido) {
   const volta = x.kind === 'entrada' || x.amount < 0 // retirada da economia volta para o mês
   const falta = semLugar(E, x), b = origem(E, x), hora = b?.hour && semLoja(b) && `às ${b.hour}`
-  const detalhe = [fmt(x.date, { day: 'numeric', month: 'short' }), hora, x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
-  return `<li class="item"><button class="corpo" data-a="${rapido && x.kind !== 'guardar' ? 'rapido' : 'editar'}" data-t="lancamento" data-id="${x.id}"><b>${falta ? 'Débito: onde foi?' : esc(x.title)}</b><small>${detalhe} · ${dono(x)}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
+  const detalhe = [!rapido && fmt(x.date, { day: 'numeric', month: 'short' }), hora, x.category, x.card_id && nomeCartao(x.card_id), x.parts > 1 && `${x.part} de ${x.parts}`, x.extra && 'Eventual'].filter(Boolean).map(esc).join(' · ')
+  return `<li class="item">${rapido ? selo(x.category) : ''}<button class="corpo" data-a="${rapido && x.kind !== 'guardar' ? 'rapido' : 'editar'}" data-t="lancamento" data-id="${x.id}"><b>${falta ? 'Débito: onde foi?' : esc(x.title)}</b><small>${detalhe}${x.shared ? ` · ${dono(x)}` : ''}</small></button><span class="valor ${volta ? 'mais-dinheiro' : ''}">${volta ? '+' : '−'} ${rs(Math.abs(cent(x.amount)))}</span>${rapido && x.kind !== 'guardar' ? `<button class="mais-opcoes" data-a="rapido" data-id="${x.id}" aria-label="Categoria ou ocultar: ${esc(x.title)}">⋯</button>` : ''}</li>`
 }
 const botaoLer = () => `<button class="largo atualizar" data-a="atualizar">Atualizar${E.ligado?.synced_at ? `<small>${lidoEm(E.ligado.synced_at)}</small>` : ''}</button>`
 const porCategoria = (l, kind, total) => l.map(([c, v]) => `<button class="corpo meta" data-a="detalhe" data-v="${kind}:${esc(c)}" aria-label="Ver lançamentos de ${esc(c)}">${medida(c, v, total, rs(v))}</button>`).join('')
 const verTudo = (aba, n) => `<button class="ver-tudo" data-a="aba" data-v="${aba}">${n}${icone('ir')}</button>`
-const aoLado = (rotulo, v, extra = '') => `<div class="${extra}"><dt>${rotulo}</dt><dd>${rs(v)}</dd></div>`
 const temPlano = o => E.mes >= mesDe(hoje()) && (o.itens.length || o.dividas.valor)
-// A conta do mês: o que entra, menos o orçado e o que vai para as dívidas.
+const grande = c => { const [a, b] = rs(Math.abs(c)).split(','); return `${c < 0 ? '−' : ''}${a}<span>,${b}</span>` }
+// A conta do mês: o que entra, menos o orçado e o reservado.
 function cartaoSaldo(o, real) {
-  const plano = temPlano(o), v = plano ? o.sobra : real.sobrou, aberto = E.mes >= mesDe(hoje())
-  const frase = plano ? v < 0 ? 'Falta pelo orçamento' : 'Sobra pelo orçamento' : v < 0 ? aberto ? 'Deve faltar no mês' : 'Faltou no mês' : aberto ? 'Deve sobrar no mês' : 'Sobrou no mês'
-  const gastos = o.orcado - o.dividas.valor
-  return `<section class="saldo"><small>${frase}</small><strong>${rs(v)}</strong><dl>${aoLado('Entradas', o.entradas)}${plano ? `${aoLado('Gastos', gastos)}${aoLado('Dívidas', o.dividas.valor)}` : `${aoLado('Gastos', real.gastou)}${aoLado('Guardado', real.guardou)}`}</dl>
-    ${plano && gastos ? `<div class="andamento"><span class="barra"><i style="width:${Math.min(100, Math.max(0, o.gastou / gastos * 100))}%"></i></span><small>Já gasto ${rs(o.gastou)}, ${o.gastou > gastos ? `${rs(o.gastou - gastos)} acima do orçado` : `ainda cabem ${rs(gastos - o.gastou)}`}</small></div>` : ''}</section>`
+  const plano = temPlano(o), v = plano ? o.sobra : real.sobrou, aberto = E.mes >= mesDe(hoje()), gastos = plano ? o.orcado - o.dividas.valor : real.gastou, m = nomeMes(E.mes)
+  const frase = v < 0 ? aberto ? `Deve faltar em ${m}` : `Faltou em ${m}` : aberto ? `Livre em ${m}` : `Sobrou em ${m}`
+  const lado = (n, x) => `<div><dt>${n}</dt><dd>${rs(x)}</dd></div>`, pc = gastos > 0 ? Math.round(o.gastou / gastos * 100) : 0
+  return `<section class="saldo"><p>${frase}</p><strong>${grande(v)}</strong>
+    ${plano && gastos ? `<div class="andamento"><div><span>Já gasto ${rs(o.gastou)}</span><b>${pc}%</b></div><span class="barra"><i style="width:${Math.max(0, Math.min(100, pc))}%"></i></span></div>` : ''}
+    <dl>${lado('Entradas', o.entradas)}${lado(plano ? 'Orçado' : 'Gastos', gastos)}${plano ? lado('Reservado', o.dividas.valor) : lado('Guardado', real.guardou)}</dl></section>`
 }
-// Data no lado esquerdo: dia e mês, ou mês e ano quando não há dia certo.
-const dataDivida = x => { const m = x.due_month && nomeMes(x.due_month, { month: 'short' }).replace('.', '')
-  return `<span class="data">${!m ? '<b>–</b>sem data' : x.due_day ? `<b>${vencimento(x.due_month, x.due_day).slice(8)}</b>${m}` : `<b>${m}</b>${x.due_month.slice(0, 4)}`}</span>` }
-const linhaDivida = x => `<li class="item"><button class="corpo com-data" data-a="editar" data-t="divida" data-id="${x.id}">${dataDivida(x)}<span><b>${esc(x.title)}</b><small>${[x.parts > 1 && `parcela ${x.paid_parts + 1} de ${x.parts}`, x.status].filter(Boolean).map(esc).concat(x.shared ? dono(x) : []).join(' · ')}</small></span></button><span class="valor">${x.settle_amount == null ? '<small>a negociar</small>' : rs(x.proxima)}</span></li>`
+// Cada real que entra, dividido entre as maiores categorias, a reserva e o que fica livre.
+function cartaoDivisao(o, real) {
+  const plano = temPlano(o), cats = plano ? o.categorias.map(c => [c.nome, c.orcado]) : real.categorias, cinco = cats.slice(0, 5), resto = cats.slice(5).reduce((t, c) => t + c[1], 0), livre = Math.max(0, plano ? o.sobra : real.sobrou)
+  const partes = [...cinco.map(([n, v], i) => [n, v, `s${i + 1}`]), ['Demais categorias', resto, 's-resto'], ['Reservado', plano ? o.dividas.valor : 0, 's-reserva'], ['Livre', livre, 's-livre']].filter(p => p[1] > 0), total = partes.reduce((t, p) => t + p[1], 0)
+  if (!cats.length) return ''
+  const pc = v => `${Math.round(v / total * 100)}%`
+  return `<section class="cartao divisao"><h2>Para onde vai o dinheiro</h2><div class="fatias" aria-hidden="true">${partes.map(([n, v, k]) => `<i class="${k}" style="flex-grow:${v}" title="${esc(n)}: ${rs(v)}, ${pc(v)}"></i>`).join('')}</div>
+    <ul>${partes.map(([n, v, k]) => `<li><i class="${k}"></i><span>${esc(n)}</span><b>${rs(v)}</b><small>${pc(v)}</small></li>`).join('')}</ul></section>`
+}
 function telaResumo() {
-  const agora = mesDe(hoje()), r = resumo(E, E.mes, E.quem, agora), o = orcamento(E, E.mes, E.quem, agora), plano = temPlano(o)
-  const abertas = planoDeDividas(E, E.quem).lista.filter(x => !x.quitada), contas = contasDoMes(E, E.mes, E.quem).filter(c => !c.pago)
+  const agora = mesDe(hoje()), r = resumo(E, E.mes, E.quem, agora), o = orcamento(E, E.mes, E.quem, agora), plano = temPlano(o), contas = contasDoMes(E, E.mes, E.quem).filter(c => !c.pago)
   const orcado = new Map(plano ? o.categorias.map(c => [c.nome, c.orcado]) : []), gasto = new Map(r.categorias)
   const cats = [...new Set([...gasto.keys(), ...orcado.keys()])].map(c => [c, gasto.get(c) ?? 0, orcado.get(c) ?? 0]).sort((a, b) => Math.max(b[1], b[2]) - Math.max(a[1], a[2]))
-  const linhaCat = ([c, g, v]) => `<button class="corpo meta com-selo" ${g ? `data-a="detalhe" data-v="gasto:${esc(c)}"` : 'data-a="aba" data-v="orcamento"'}>${selo(c)}${plano && !v ? `<div class="medida"><div class="linha"><span>${esc(c)}</span><strong>${rs(g)}</strong></div><small>Sem orçamento</small></div>` : medida(c, g, v || r.gastou, v ? `${rs(g)} <small>de ${rs(v)}</small>` : rs(g))}</button>`
+  const linhaCat = ([c, g, v]) => `<button class="corpo meta com-selo" ${g ? `data-a="detalhe" data-v="gasto:${esc(c)}"` : 'data-a="aba" data-v="orcamento"'}>${selo(c)}<div class="medida"><div class="linha"><span>${esc(c)}</span><strong>${rs(g)}</strong></div>${v ? `<span class="barra"><i class="${g > v ? 'passou' : ''}" style="width:${Math.max(0, Math.min(100, g / v * 100))}%"></i></span>` : ''}<small>${!v ? plano ? 'Sem orçamento' : `${Math.round(g / r.gastou * 100)}% dos gastos` : g > v ? `<span class="atraso">Passou ${rs(g - v)}</span> de ${rs(v)}` : `Restam ${rs(v - g)} de ${rs(v)}`}</small></div></button>`
   const detalhes = [plano && `Pelo que já foi lançado, ${r.sobrou < 0 ? 'faltam' : 'sobram'} <b>${rs(Math.abs(r.sobrou))}</b>.`, r.guardou && plano && `Guardado no mês: ${rs(r.guardou)}.`, r.previsto && `A conta inclui ${rs(r.previsto)} de entradas previstas, que ainda não chegaram.`, r.eventual && `${rs(r.eventual)} do que entrou é eventual.`,
     r.falta && `Ainda há ${rs(r.falta)} em contas a pagar.`, r.oculto && `${rs(r.oculto)} em gastos ocultos estão fora desta conta.`].filter(Boolean)
-  return `${topo(nomeMes(E.mes, { month: 'long', year: 'numeric' }), { tudo: 'O seu e o da casa', meu: 'Só o que é particular seu', casa: 'O que os dois dividem' }[E.quem])}${barraMes()}
-    ${avisoBanco()}${cartaoSaldo(o, r)}
-    ${detalhes.length ? `<details class="ocultos entenda"><summary>Entenda esta conta</summary>${detalhes.map(t => `<p class="nota">${t}</p>`).join('')}</details>` : ''}<div class="duas"><div>
-    ${abertas.length ? `<section class="cartao"><h2><span>Próximas quitações</span>${verTudo('dividas', 'Ver plano')}</h2><ul>${abertas.slice(0, 3).map(linhaDivida).join('')}</ul></section>` : ''}
+  return `${topo(`Olá, ${esc(nomeMeu())}`, { tudo: 'Veja como está o mês', meu: 'Só o que é particular seu', casa: 'O que os dois dividem' }[E.quem])}${barraMes()}
+    ${avisoBanco()}<div class="painel-inicio"><div>${cartaoSaldo(o, r)}
+    <section class="cartao gastos"><h2><span>Gastos por categoria</span>${plano ? verTudo('orcamento', 'Orçamento') : `<span>${rs(r.gastou)}</span>`}</h2>${cats.map(linhaCat).join('') || '<p class="vazio">Nenhum gasto neste mês.</p>'}</section></div><div>
+    ${cartaoDivisao(o, r)}
     ${contas.length ? `<section class="cartao"><h2><span>Contas a pagar</span>${verTudo('contas', 'Ver todas')}</h2><ul>${contas.slice(0, 3).map(linhaConta).join('')}</ul></section>` : ''}
     <section class="cartao"><h2><span>Entradas</span><span>${rs(r.entrou + r.previsto)}</span></h2><ul>
       ${r.entradas.map(([c, v]) => `<li class="item"><button class="corpo" data-a="detalhe" data-v="entrada:${esc(c)}"><b>${esc(c)}</b><small>Já entrou</small></button><span class="valor mais-dinheiro">${rs(v)}</span></li>`).join('')}
-      ${r.previstas.map(p => `<li class="item"><button class="corpo" data-a="editar" data-t="prevista" data-id="${p.id}"><b>${esc(p.title)}</b><small>Previsto para o dia ${Number(p.dia.slice(8))} · ${dono(p)}</small></button><span class="valor">${rs(p.valor)}</span></li>`).join('')}</ul>
-      ${r.entradas.length || r.previstas.length ? '' : '<p class="vazio">Nenhuma entrada neste mês.</p>'}<button class="largo" data-a="nova" data-v="prevista">+ Entrada de todo mês</button></section></div>
-    <section class="cartao"><h2><span>Gastos por categoria</span>${plano ? verTudo('orcamento', 'Orçamento') : `<span>${rs(r.gastou)}</span>`}</h2>${cats.map(linhaCat).join('') || '<p class="vazio">Nenhum gasto neste mês.</p>'}</section></div>
-    ${botaoLer()}`
+      ${r.previstas.map(p => `<li class="item"><button class="corpo" data-a="editar" data-t="prevista" data-id="${p.id}"><b>${esc(p.title)}</b><small>Previsto para o dia ${Number(p.dia.slice(8))}${p.shared ? ` · ${dono(p)}` : ''}</small></button><span class="valor">${rs(p.valor)}</span></li>`).join('')}</ul>
+      ${r.entradas.length || r.previstas.length ? '' : '<p class="vazio">Nenhuma entrada neste mês.</p>'}<button class="largo" data-a="nova" data-v="prevista">+ Entrada de todo mês</button></section>
+    ${detalhes.length ? `<details class="cartao ocultos entenda"><summary>Entenda a conta do mês</summary>${detalhes.map(t => `<p class="nota">${t}</p>`).join('')}</details>` : ''}
+    ${botaoLer()}</div></div>`
 }
 // Lançamento por lançamento, com filtro por categoria.
 function telaAnalitico() {
@@ -127,10 +133,10 @@ function telaAnalitico() {
   const ops = [['', 'Tudo'], ...(sem || kind === 'lugar' ? [['lugar', `Débitos sem o lugar (${sem})`]] : []), ['gasto', 'Todos os gastos'], ...r.categorias.map(([c]) => [`gasto:${c}`, `Gastos: ${c}`]), ['entrada', 'Todas as entradas'], ...r.entradas.map(([c]) => [`entrada:${c}`, `Entradas: ${c}`])]
   if (!ops.some(([k]) => k === E.filtro)) ops.push([E.filtro, `${tipos[kind]}: ${cat}`])
   const total = k => soma(l.filter(x => x.kind === k)), partes = Object.keys(tipos).filter(total).map(k => `${tipos[k]} ${rs(total(k))}`)
-  return `${topo('Extrato', `${nomeMes(E.mes, { month: 'long', year: 'numeric' })}, lançamento por lançamento`)}${barraMes()}
+  return `${topo('Extrato', 'Tudo o que entrou e saiu, dia por dia')}${barraMes()}
     <section class="cartao">${campo('Mostrar', `<select data-filtro>${opcoes(ops.map(([k, n]) => [esc(k), n]), esc(E.filtro))}</select>`)}
       <p class="nota">${l.length} ${l.length === 1 ? 'lançamento' : 'lançamentos'}${partes.length ? ` · ${partes.join(' · ')}` : ''}. Toque em um lançamento para trocar a categoria, ocultar ou editar.</p>
-      ${l.length ? `<ul>${l.map(x => linhaLancamento(x, true)).join('')}</ul>` : '<p class="vazio">Nada lançado aqui. Toque no + para começar.</p>'}
+      ${l.length ? [...new Set(l.map(x => x.date))].map(d => { const dia = l.filter(x => x.date === d); return `<h3 class="dia-lista"><span>${fmt(d, { weekday: 'short', day: 'numeric', month: 'long' })}</span>${soma(dia.filter(x => x.kind === 'gasto')) ? `<span>${rs(soma(dia.filter(x => x.kind === 'gasto')))}</span>` : ''}</h3><ul>${dia.map(x => linhaLancamento(x, true)).join('')}</ul>` }).join('') : '<p class="vazio">Nada lançado aqui. Toque no + para começar.</p>'}
       ${r.escondidos.length ? `<details class="ocultos"><summary>Ocultos (${r.escondidos.length})</summary><ul>${r.escondidos.map(x => `<li class="item"><div class="corpo"><b>${esc(x.title)}</b><small>${fmt(x.date, { day: 'numeric', month: 'short' })} · ${rs(cent(x.amount))}</small></div><button data-a="mostrar" data-id="${x.id}">Mostrar</button></li>`).join('')}</ul></details>` : ''}</section>`
 }
 const lidoEm = h => `Lido do banco ${new Date(h).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
@@ -184,50 +190,33 @@ function telaCartoes() {
 }
 function cartaoParte({ dividas: p, entradas }) {
   if (E.quem === 'casa' || E.mes < mesDe(hoje())) return ''
-  const x = E.parteDividas[0], pc = Number(x?.percent ?? 0).toLocaleString('pt-BR')
-  if (!x) return `<section class="cartao"><h2>Para as dívidas</h2><p class="nota">Separe um percentual das entradas do mês. Ele conta no total orçado.</p><button class="largo" data-a="nova" data-v="parte">Escolher percentual</button></section>`
-  const vai = p.destinos.map(d => { const n = d.parts === 1 && d.valor < d.falta ? Math.ceil(d.falta / d.valor) : 0
-    return `<li class="item"><div class="corpo"><b>${esc(d.title)}</b><small>${d.parts > 1 ? `parcela ${d.paid_parts + 1} de ${d.parts}` : `de ${rs(d.falta)}`}${n ? ` · nesse ritmo, ${n} meses` : ''}</small></div><span class="valor">${rs(d.valor)}</span></li>` }).join('')
-  return `<section class="cartao"><h2>Para as dívidas</h2><button class="corpo meta parte" data-a="editar" data-t="parte" data-id="${x.id}"><b>${pc}% das entradas</b><b>${rs(p.valor)}</b></button><p class="nota">${pc}% de ${rs(entradas)}. Já está no total orçado. Toque para mudar.</p>
-    ${vai ? `<p class="nota">Pela ordem do plano, vai para:</p><ul>${vai}</ul>` : ''}${p.resto ? `<p class="nota">${rs(p.resto)} ainda sem destino. As outras dívidas do plano não têm valor combinado.</p>` : ''}<button class="largo" data-a="aba" data-v="dividas">Ver plano de dívidas</button></section>`
+  const x = E.parteDividas[0]
+  if (!x) return '<section class="cartao"><h2>Reservado</h2><p class="nota">Separe um percentual das entradas do mês, para não contar como dinheiro livre.</p><button class="largo" data-a="nova" data-v="parte">Escolher percentual</button></section>'
+  return `<section class="cartao"><h2><span>Reservado</span><span>${rs(p.valor)}</span></h2><p class="nota">${Number(x.percent).toLocaleString('pt-BR')}% de ${rs(entradas)}. Fica fora do dinheiro livre. Só você vê.</p><button class="largo" data-a="editar" data-t="parte" data-id="${x.id}">Mudar percentual</button></section>`
 }
 // Fixo repete todo mês; sem fixar, vale até o mês da tela. Parcela com fim mais à frente não tem o botão.
 function itemOrcado(x) {
   const agora = E.mes >= mesDe(hoje()), fixo = !x.last_month, some = fixo || x.last_month === E.mes
   const detalhe = [fixo ? '' : x.last_month === E.mes ? `só até ${nomeMes(E.mes)}` : `até ${nomeMes(x.last_month, { month: 'short', year: 'numeric' })}`, x.note].filter(Boolean).map(esc).concat(x.shared ? dono(x) : []).join(' · ')
   return `<li class="orcado"><div class="linha"><div><b>${esc(x.title)}</b><small>${detalhe}</small></div><span class="valor">${rs(cent(x.amount))}</span></div>
-    <div class="botoes">${agora && some ? `<button data-a="fixar" data-id="${x.id}" aria-pressed="${fixo}" aria-label="${fixo ? 'Fixo todo mês' : 'Fixar todo mês'}: ${esc(x.title)}">${fixo ? '✓ Fixo' : 'Fixar'}</button>` : ''}<button data-a="editar" data-t="orcamento" data-id="${x.id}" aria-label="Editar ${esc(x.title)}">Editar</button>${agora ? `<button class="perigo" data-a="tirar" data-id="${x.id}" aria-label="Tirar ${esc(x.title)}">Tirar</button>` : ''}</div></li>`
+    <div class="botoes">${agora && some ? `<button data-a="fixar" data-id="${x.id}" aria-pressed="${fixo}" aria-label="${fixo ? 'Fixo todo mês' : 'Fixar todo mês'}: ${esc(x.title)}">${icone('fixo')}${fixo ? 'Fixo' : 'Fixar'}</button>` : ''}<button data-a="editar" data-t="orcamento" data-id="${x.id}" aria-label="Editar ${esc(x.title)}">${icone('editar')}Editar</button>${agora ? `<button class="perigo" data-a="tirar" data-id="${x.id}" aria-label="Tirar ${esc(x.title)}">${icone('tirar')}Tirar</button>` : ''}</div></li>`
 }
 function telaOrcamento() {
   const agora = mesDe(hoje()), o = orcamento(E, E.mes, E.quem, agora), base = somarMes(agora, -1), montar = E.ligado && !E.orcamentos.some(x => x.base_month && x.owner_id === E.eu.id), futuro = E.mes > agora && !o.gastou, l = o.categorias
   if (!E.abriu && l.length) { E.abriu = true; E.abertas.add(l[0].nome) }
   const todas = l.length > 0 && l.every(c => E.abertas.has(c.nome))
   const conta = (n, v, k = '') => `<div class="${k}"><dt>${n}</dt><dd>${rs(v)}</dd></div>`
-  return `${topo('Orçamento', nomeMes(E.mes, { month: 'long', year: 'numeric' }))}${barraMes()}
-    <section class="cartao"><dl class="extrato">${conta('Entradas', o.entradas)}${conta('− Gastos', o.orcado - o.dividas.valor)}${o.dividas.valor ? conta(`− Dívidas (${o.dividas.percentual.toLocaleString('pt-BR')}%)`, o.dividas.valor) : ''}${conta(o.sobra < 0 ? 'Falta' : 'Sobra', Math.abs(o.sobra), o.sobra < 0 ? 'final atraso' : 'final')}</dl></section>
+  return `${topo('Orçamento', 'Quanto você planeja gastar em cada coisa')}${barraMes()}<div class="painel-orcamento"><div>
+    <section class="cartao"><dl class="extrato">${conta('Entradas', o.entradas)}${conta('− Gastos', o.orcado - o.dividas.valor)}${o.dividas.valor ? conta(`− Reservado (${o.dividas.percentual.toLocaleString('pt-BR')}%)`, o.dividas.valor) : ''}${conta(o.sobra < 0 ? 'Falta' : 'Livre', Math.abs(o.sobra), o.sobra < 0 ? 'final atraso' : 'final')}</dl></section><div class="so-computador">${cartaoDivisao(o, resumo(E, E.mes, E.quem, agora))}</div></div><div>
     ${E.tirado ? `<p class="desfazer" role="status"><span>${esc(E.tirado.title)} saiu do orçamento</span><button data-a="desfazer">Desfazer</button></p>` : ''}
     <section class="cartao"><h2><span>Gastos do mês</span>${l.length > 1 ? `<button data-a="abrir-todas" data-v="${todas ? '' : 1}">${todas ? 'Fechar tudo' : 'Abrir tudo'}</button>` : ''}</h2>${l.length ? l.map(c => `<details class="orcada" data-categoria="${esc(c.nome)}" ${E.abertas.has(c.nome) ? 'open' : ''}><summary class="com-selo">${selo(c.nome)}${futuro ? `<div class="medida"><div class="linha"><span>${esc(c.nome)}</span><strong>${rs(c.orcado)}</strong></div><small>${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}</small></div>` : medida(c.nome, c.gasto, c.orcado, `${rs(c.gasto)} <small>de ${rs(c.orcado)}</small>`)}</summary><ul>${c.itens.map(itemOrcado).join('')}</ul></details>`).join('') : '<p class="vazio">Nada no orçamento deste mês.</p>'}
       <button class="largo" data-a="nova" data-v="orcamento">+ Item no orçamento</button>${montar ? `<button class="principal largo" data-a="montar-orcamento" data-v="${base}">Montar com base em ${nomeMes(base)}</button>` : ''}</section>
-    ${cartaoParte(o)}
-    ${o.fora.length ? `<section class="cartao"><h2>Gasto sem orçamento</h2><p class="nota">Categorias com gasto neste mês e nenhum valor planejado.</p>${porCategoria(o.fora, 'gasto', o.gastou)}</section>` : ''}`
-}
-const quando = x => !x.due_month ? 'Sem data' : x.due_day ? fmt(vencimento(x.due_month, x.due_day), { day: 'numeric', month: 'long', year: 'numeric' }) : nomeMes(x.due_month, { month: 'long', year: 'numeric' })
-function telaDividas() {
-  const p = planoDeDividas(E, E.quem), prox = p.proxima, o = orcamento(E, E.mes, E.quem, mesDe(hoje())), novo = '<button class="largo" data-a="nova" data-v="divida">+ Dívida</button>'
-  const cabeca = `${topo('Dívidas', 'Na ordem em que você vai pagar')}${barraMes()}`
-  if (!p.lista.length) return `${cabeca}<section class="cartao"><p class="vazio">Nenhuma dívida aqui. Coloque as suas na ordem em que vai pagar. Só você vê, a não ser que marque “Da casa”.</p>${novo}</section>`
-  const abertas = p.lista.filter(x => !x.quitada), depois = abertas.slice(1), quitadas = p.lista.filter(x => x.quitada), livre = o.dividas.valor + Math.max(0, o.sobra)
-  return `${cabeca}<section class="saldo"><small>Falta quitar</small><strong>${rs(p.falta)}</strong><div class="andamento"><span class="barra"><i style="width:${p.total ? p.pago / p.total * 100 : 0}%"></i></span><small>Já quitado ${rs(p.pago)} de ${rs(p.total)}</small></div>${p.cheio > p.falta ? `<p>Sem os descontos, seriam ${rs(p.cheio)}.</p>` : ''}</section>
-    ${o.dividas.valor ? `<button class="largo cartao livre" data-a="aba" data-v="orcamento"><span>Livre para dívidas em ${nomeMes(E.mes)}<small>${rs(o.dividas.valor)} separados${o.sobra > 0 ? ` + ${rs(o.sobra)} de sobra` : ''}</small></span><b>${rs(livre)}</b></button>` : ''}
-    ${prox ? `<section class="cartao proxima"><h2>Agora</h2><div class="com-data">${dataDivida(prox)}<div><b>${esc(prox.title)}</b><br><strong>${prox.settle_amount == null ? 'Valor a negociar' : rs(prox.proxima)}</strong>${prox.parts > 1 ? ` · parcela ${prox.paid_parts + 1} de ${prox.parts}` : ''}</div></div>${prox.how ? `<p class="nota">${esc(prox.how)}</p>` : ''}${prox.note ? `<p class="nota">${esc(prox.note)}</p>` : ''}
-      <button class="principal largo" data-a="pagar-divida" data-id="${prox.id}">${prox.parts > 1 ? 'Marcar parcela como paga' : 'Marcar como paga'}</button><button class="largo" data-a="editar" data-t="divida" data-id="${prox.id}">Editar</button></section>` : '<section class="cartao"><p><b>Tudo quitado.</b></p></section>'}
-    <section class="cartao">${depois.length ? `<h2>Depois</h2><ul>${depois.map(linhaDivida).join('')}</ul>` : ''}${quitadas.length ? `<details class="ocultos"><summary>Quitadas (${quitadas.length})</summary><ul>${quitadas.map(x => `<li class="item feita"><button class="corpo" data-a="editar" data-t="divida" data-id="${x.id}"><b>${esc(x.title)}</b></button><span class="valor">${rs(x.total)}</span></li>`).join('')}</ul></details>` : ''}
-      <p class="nota">Toque em uma dívida para mudar valores ou ver a nota. Marcar aqui não cria gasto: o pagamento já vem do banco.</p>${novo}</section>`
+        ${o.fora.length ? `<section class="cartao"><h2>Gasto sem orçamento</h2><p class="nota">Categorias com gasto neste mês e nenhum valor planejado.</p>${porCategoria(o.fora, 'gasto', o.gastou)}</section>` : ''}${cartaoParte(o)}</div></div>`
 }
 function telaMenu() {
   const n = contasDoMes(E, E.mes).filter(c => !c.pago).length, d = E.ligado ? duvidas(E).length + grupos(E.banco).length : 0
   const sub = { contas: n ? `${n} em aberto em ${nomeMes(E.mes)}` : `Nada em aberto em ${nomeMes(E.mes)}`, cartoes: 'Faturas e o que já está comprometido', planos: 'Quanto gastar por categoria e quanto juntar', conferir: d ? `${d} para responder` : E.ligado ? 'Nada para responder' : 'Nenhum banco ligado', ajustes: 'Cores, banco, avisos e Face ID' }
-  return `${topo('Mais', esc(E.pessoas.map(p => p.name).join(' e ')))}<section class="cartao menu"><ul>${Object.entries(FILHAS).map(([k, t]) => `<li><button data-a="aba" data-v="${k}"><span class="selo">${icone(k === 'conferir' ? 'banco' : k)}</span><span><b>${t}</b><small>${sub[k]}</small></span>${icone('ir')}</button></li>`).join('')}</ul></section>`
+  return `${topo('Mais', esc(E.pessoas.map(p => p.name).join(' e ')))}<section class="cartao menu"><ul>${Object.entries(FILHAS).map(([k, t]) => `<li><button data-a="aba" data-v="${k}"><span class="selo">${icone(k)}</span><span><b>${t}</b><small>${sub[k]}</small></span>${icone('ir')}</button></li>`).join('')}</ul></section>`
 }
 function telaPlanos() {
   const lim = E.limites.filter(l => visto(E.quem, l)), eco = E.economias.filter(s => visto(E.quem, s))
@@ -249,7 +238,7 @@ const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join
   <section class="cartao"><h2>Quem vê o quê</h2><p>Tudo o que você lança é só seu. Para dividir, marque <b>Da casa</b>: aí os dois veem e podem alterar.</p></section>
   <section class="cartao"><h2>Banco</h2>${E.ligado ? '<p>Ligado pela Pluggy, só para leitura. As compras são lançadas sozinhas, e o app pergunta a categoria quando tem dúvida.</p><div class="acoes"><button data-a="aba" data-v="conferir">Ver o que veio do banco</button><button data-a="mais-banco">Adicionar outro banco</button></div>' : '<p>Nenhum banco ligado a você. Os lançamentos são feitos à mão.</p><button class="principal largo" data-a="ligar-banco">Ligar meu banco</button>'}
     ${E.ligado && !E.ligado.slot ? '<div class="acoes"><button data-a="ligar-banco">Trocar chaves</button><button data-a="desligar-banco">Desligar banco</button></div><p class="nota">Desligar apaga as chaves e a lista vinda do banco. O que você já lançou continua.</p>' : ''}</section>
-  ${fontesDoBanco().length ? `<section class="cartao"><h2>O que entra na conta do mês</h2><p class="nota">Desmarcado, os gastos lançados desta conta ou cartão saem da conta do mês e do “Faltou no mês”. Nada é apagado, e eles continuam em Contas, Cartões e Planos.</p>${fontesDoBanco().map(([id, nome]) => `<label class="chave"><input type="checkbox" data-fonte="${esc(id)}" ${E.ligado.hidden?.includes(id) ? '' : 'checked'}><span>${esc(nome)}</span></label>`).join('')}</section>` : ''}
+  ${fontesDoBanco().length ? `<section class="cartao"><h2>O que entra na conta do mês</h2><p class="nota">Desmarcado, os gastos lançados desta conta ou cartão saem da conta do mês e do “Faltou no mês”. Nada é apagado, e eles continuam em Contas, Cartões e Limites.</p>${fontesDoBanco().map(([id, nome]) => `<label class="chave"><input type="checkbox" data-fonte="${esc(id)}" ${E.ligado.hidden?.includes(id) ? '' : 'checked'}><span>${esc(nome)}</span></label>`).join('')}</section>` : ''}
   ${E.regras.length ? `<section class="cartao"><h2>Regras por nome</h2><p class="nota">Valem para o que vem do banco.</p><ul>${E.regras.map(r => `<li class="item"><div class="corpo"><b>${esc(r.match)}</b><small>${r.kind === 'entrada' ? 'Entrada' : 'Gasto'} · ${esc(r.category)}${r.shared ? ' · <span class="etiqueta">Da casa</span>' : ''}</small></div><button data-a="apagar" data-t="fin_rules" data-c="id" data-id="${r.id}">Apagar</button></li>`).join('')}</ul></section>` : ''}
   ${cartaoTranca()}
   ${cartaoAvisos()}
@@ -309,12 +298,7 @@ const formularios = {
     ${campo('Item ID', '<textarea name="itens" rows="2" maxlength="1000" autocapitalize="off" spellcheck="false" required></textarea>')}<p class="nota">Use a mesma conta da Pluggy que já está ligada aqui.</p>`),
   prevista: x => abrir(x.id ? 'Editar entrada de todo mês' : 'Entrada de todo mês', 'prevista', `${oculto(x)}<input type="hidden" name="match" value="${esc(x.match)}">${texto('O que é?', 'title', x.title, 'Salário, aluguel…')}<div class="duplo">${valor('Quanto costuma ser', 'amount', x.amount)}${dias('Costuma cair', 'due_day', x.due_day ?? 5)}</div>${categorias(categoriasDe('entrada'), x.category)}
     <p class="nota">Aparece como previsto em cada mês, até o dinheiro chegar com este nome.</p>${casa(x, x.id)}`, x.id && ['fin_incomes', 'id', x.id, 'Apagar previsão']),
-  divida: x => abrir(x.id ? 'Editar dívida' : 'Nova dívida', 'divida', `${oculto(x)}${texto('Com quem?', 'title', x.title)}<div class="duplo">${valor('Valor cheio', 'full_amount', x.full_amount)}${valor('Valor para quitar', 'settle_amount', x.settle_amount).replace(' required', '')}</div><p class="nota">Deixe o valor para quitar vazio enquanto não houver acordo.</p>
-    <div class="duplo">${campo('Parcelas', `<select name="parts">${opcoes(Array.from({ length: 120 }, (_, i) => [i + 1, i ? `${i + 1}x` : 'À vista']), x.parts ?? 1)}</select>`)}${campo('Já pagas', `<input name="paid_parts" type="number" inputmode="numeric" min="0" max="120" value="${x.paid_parts ?? 0}" required>`)}</div>
-    <div class="duplo">${campo('Mês previsto', `<input name="due_month" type="month" value="${x.due_month?.slice(0, 7) ?? ''}">`)}${campo('Dia', `<select name="due_day">${opcoes([['', 'Sem dia certo'], ...Array.from({ length: 31 }, (_, i) => [i + 1, `Dia ${i + 1}`])], x.due_day)}</select>`)}</div>
-    ${campo('Ordem no plano', `<input name="position" type="number" inputmode="numeric" min="1" max="999" value="${x.position ?? Math.max(0, ...E.dividas.map(k => k.position)) + 1}" required>`)}
-    ${campo('Como pagar', `<input name="how" maxlength="200" value="${esc(x.how)}">`)}${campo('Situação', `<input name="status" maxlength="80" value="${esc(x.status)}">`)}${campo('Nota', `<textarea name="note" rows="3" maxlength="500">${esc(x.note)}</textarea>`)}${casa(x, x.id)}`, x.id && ['fin_debts', 'id', x.id]),
-  parte: x => abrir('Para as dívidas', 'parte', `${oculto(x)}${campo('Percentual das entradas do mês', `<input name="percent" inputmode="decimal" required maxlength="5" value="${x.percent ? Number(x.percent).toLocaleString('pt-BR') : 10}">`)}<p class="nota">Conta sobre as entradas recebidas e previstas do mês. Só você vê.</p>`, x.id && ['fin_debt_share', 'id', x.id, 'Tirar do orçamento']),
+  parte: x => abrir('Reservado', 'parte', `${oculto(x)}${campo('Percentual das entradas do mês', `<input name="percent" inputmode="decimal" required maxlength="5" value="${x.percent ? Number(x.percent).toLocaleString('pt-BR') : 10}">`)}<p class="nota">Conta sobre as entradas recebidas e previstas do mês. Só você vê.</p>`, x.id && ['fin_debt_share', 'id', x.id, 'Não reservar mais']),
   orcamento(x) {
     abrir(x.id ? 'Editar item' : 'Novo item no orçamento', 'orcamento', `${oculto(x)}${texto('O que é?', 'title', x.title)}${valor('Quanto por mês', 'amount', x.amount)}${categorias(categoriasDe('gasto'), x.category)}${repete(x)}
       ${campo('Nota (opcional)', `<input name="note" maxlength="300" value="${esc(x.note)}">`)}${casa(x, x.id)}
@@ -365,7 +349,7 @@ async function lerBanco(aviso) {
   try { await api.banco(); const n = janela.open ? 0 : await recarregar(); if (aviso) avisar(n ? `${n} ${n > 1 ? 'lançamentos novos' : 'lançamento novo'}` : 'Nada novo no banco') } finally { lendo = false }
 }
 const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
-const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes', divida: 'dividas', orcamento: 'orcamentos', parte: 'parteDividas' }
+const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes', orcamento: 'orcamentos', parte: 'parteDividas' }
 const acoes = {
   'ligar-tranca': async () => { await ligarTranca('Finanças da casa'); desenhar(); avisar('Face ID ligado neste app') },
   'desligar-tranca': () => { desligarTranca(); desenhar() },
@@ -378,7 +362,7 @@ const acoes = {
   trocar: async () => { api.trocar(); E.eu = await api.sessao(); await recarregar() },
   sair: async () => { await api.sair?.(); location.reload() },
   criar: () => {
-    janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar">${[['gasto', 'gasto', 'Gasto'], ['entrada', 'entrada', 'Entrada de dinheiro'], ['conta', 'contas', 'Conta a pagar'], ['cartao', 'cartoes', 'Cartão'], ['prevista', 'entrada', 'Entrada de todo mês'], ['divida', 'planos', 'Dívida'], ['orcamento', 'orcamento', 'Item no orçamento'], ['economia', 'planos', 'Meta de economia']].map(([v, i, n]) => `<button type="button" data-a="nova" data-v="${v}">${icone(i)}${n}</button>`).join('')}</div></form>`
+    janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar">${[['gasto', 'gasto', 'Gasto'], ['entrada', 'entrada', 'Entrada de dinheiro'], ['conta', 'contas', 'Conta a pagar'], ['cartao', 'cartoes', 'Cartão'], ['prevista', 'entrada', 'Entrada de todo mês'], ['orcamento', 'orcamento', 'Item no orçamento'], ['economia', 'planos', 'Meta de economia']].map(([v, i, n]) => `<button type="button" data-a="nova" data-v="${v}">${icone(i)}${n}</button>`).join('')}</div></form>`
     janela.showModal()
   },
   nova: b => {
@@ -426,13 +410,6 @@ const acoes = {
     const x = E.lancamentos.find(l => l.id === b.dataset.id), nome = chave(E.banco.find(k => k.entry_id === x.id)?.title ?? x.title).slice(0, 60), ja = E.previsoes.find(p => p.owner_id === x.owner_id && nome.includes(p.match))
     formularios.prevista(ja ?? { title: x.title, category: x.category, amount: x.amount, due_day: Number(x.date.slice(8)), shared: x.shared, match: nome })
   },
-  'pagar-divida': async b => {
-    if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para confirmar'; return }
-    const x = E.dividas.find(k => k.id === b.dataset.id)
-    // Parcela paga leva a data para o mês seguinte.
-    await api.mudar('fin_debts', { id: x.id }, { paid_parts: x.paid_parts + 1, ...x.due_month && x.paid_parts + 1 < x.parts && { due_month: somarMes(x.due_month, 1) } })
-    await recarregar(); avisar('Pagamento marcado')
-  },
   'montar-orcamento': async b => {
     b.disabled = true; b.textContent = `Lendo ${nomeMes(b.dataset.v)} no banco…`
     try { const { itens } = await api.banco({ acao: 'orcamento', mes: b.dataset.v }); await recarregar(); avisar(itens ? `${itens} itens no orçamento` : 'Não achei gastos nesse mês') } finally { if (b.isConnected) desenhar() }
@@ -447,7 +424,7 @@ const acoes = {
   // Sai deste mês em diante e continua nos meses passados. O que só começou neste mês é apagado.
   tirar: async b => {
     const x = noOrcamento(E, b.dataset.id), fim = tirarDe(x, E.mes)
-    if (!fim && !b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Apagar?'; return }
+    if (!fim && !b.dataset.certeza) { b.dataset.certeza = 1; b.innerHTML = `${icone('tirar')}Apagar?`; return }
     b.disabled = true
     try { await (fim ? api.mudar('fin_budget', { id: x.id }, { last_month: fim }) : api.apagar('fin_budget', { id: x.id })) } catch (e) { b.disabled = false; throw e }
     E.tirado = fim ? { id: x.id, title: x.title, last_month: x.last_month } : null
@@ -503,7 +480,7 @@ const acoes = {
   },
   apagar: async b => {
     if (!b.dataset.certeza) { b.dataset.certeza = 1; b.textContent = 'Toque de novo para apagar'; return }
-    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules', 'fin_incomes', 'fin_debts', 'fin_budget', 'fin_debt_share'].includes(b.dataset.t)) sincronizar()
+    await api.apagar(b.dataset.t, { [b.dataset.c]: b.dataset.id }); janela.close(); await recarregar(); if (!['fin_limits', 'fin_rules', 'fin_incomes', 'fin_budget', 'fin_debt_share'].includes(b.dataset.t)) sincronizar()
   },
 }
 const reais = c => c / 100, dividir = e => e.shared ? { shared: e.shared.checked } : {}
@@ -559,13 +536,6 @@ const envios = {
     const x = E.previsoes.find(p => p.id === d.id), title = d.title.trim(), doNome = chave(title).slice(0, 60), match = d.match && !(x && x.match === chave(x.title).slice(0, 60)) ? d.match : doNome
     if (match.length < 3) throw new Error('Escreva pelo menos 3 letras no nome')
     await gravar('fin_incomes', d.id, { title, category: d.category, amount: reais(lerValor(d.amount)), due_day: Number(d.due_day), match, ...dividir(e) })
-  },
-  divida: async (d, e) => {
-    const parts = Number(d.parts), paid_parts = Number(d.paid_parts), due_month = d.due_month ? d.due_month.slice(0, 7) + '-01' : null
-    if (paid_parts > parts) throw new Error('As parcelas pagas passaram do total de parcelas')
-    if (due_month && !/^\d{4}-(0[1-9]|1[0-2])-01$/.test(due_month)) throw new Error('Confira o mês. Exemplo: 2027-03')
-    await gravar('fin_debts', d.id, { title: d.title.trim(), full_amount: reais(lerValor(d.full_amount)), settle_amount: d.settle_amount.trim() ? reais(lerValor(d.settle_amount)) : null, parts, paid_parts, due_month, due_day: due_month && d.due_day ? Number(d.due_day) : null,
-      position: Number(d.position), how: d.how.trim(), status: d.status.trim(), note: d.note.trim(), ...dividir(e) })
   },
   parte: async d => {
     const percent = Number(d.percent.replace('%', '').replace(',', '.'))
