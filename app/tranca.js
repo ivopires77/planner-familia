@@ -1,6 +1,6 @@
 // Pede o Face ID (ou a digital, ou o código do aparelho) para mostrar o app. A escolha vale para este aparelho.
 // É uma tranca de tela: quem protege os dados continuam sendo o login e as regras do banco.
-// Um reconhecimento vale 1 hora para os quatro apps deste endereço: Planner, Finanças, Cifras e Sermões (faceid.js deles).
+// Um reconhecimento vale 1 hora para os quatro apps deste endereço: Planner, Prumo, Cifras e Sermões (faceid.js deles).
 const CHAVE = 'tranca', LIBERADA = 'tranca-liberada', ESPERA = 3600000
 const ler = k => { try { return localStorage.getItem(k) } catch { return null } }
 const aleatorio = n => crypto.getRandomValues(new Uint8Array(n))

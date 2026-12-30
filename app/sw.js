@@ -13,7 +13,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let a = {}
   try { a = e.data.json() } catch { /* aviso sem texto */ }
-  e.waitUntil(self.registration.showNotification(a.title || 'Finanças', { body: a.body || 'Há movimentação nova no banco.', icon: a.icon || 'financas/icone-192.png', data: a.url || 'financas/' }))
+  e.waitUntil(self.registration.showNotification(a.title || 'Prumo', { body: a.body || 'Há movimentação nova no banco.', icon: a.icon || 'financas/icone-192.png', data: a.url || 'financas/' }))
 })
 self.addEventListener('notificationclick', e => {
   e.notification.close()

@@ -75,7 +75,7 @@ function desenhar() {
   const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === (FILHAS[E.aba] ? 'menu' : E.aba) ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(E.pessoas.find(p => p.user_id === E.eu.id).name)}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
     <main>${{ resumo: telaResumo, analitico: telaAnalitico, orcamento: telaOrcamento, contas: telaContas, cartoes: telaCartoes, planos: telaPlanos, menu: telaMenu, conferir: telaConferir, ajustes: telaAjustes }[E.aba]()}</main>
-    <nav><div class="marca"><img src="logo.svg" alt="" width="36" height="36"><b>Finanças<small>da casa</small></b></div>${aba('resumo', 'Início')}${aba('orcamento', 'Orçamento')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}<span>Adicionar</span></button>${aba('analitico', 'Extrato')}${aba('menu', 'Mais')}${Object.entries(FILHAS).map(([k, n]) => `<button class="so-largo" data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`).join('')}</nav>`
+    <nav><div class="marca"><img src="logo.svg" alt="" width="36" height="36"><b>Prumo<small>suas finanças</small></b></div>${aba('resumo', 'Início')}${aba('orcamento', 'Orçamento')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}<span>Adicionar</span></button>${aba('analitico', 'Extrato')}${aba('menu', 'Mais')}${Object.entries(FILHAS).map(([k, n]) => `<button class="so-largo" data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`).join('')}</nav>`
 }
 function linhaLancamento(x, rapido) {
   const volta = x.kind === 'entrada' || x.amount < 0 // retirada da economia volta para o mês
@@ -253,7 +253,7 @@ function telaPlanos() {
 const podeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const cartaoAvisos = () => !E.ligado ? '' : `<section class="cartao"><h2>Avisos de movimentação</h2>${E.avisos ? '<p>Ligados neste aparelho. O app procura novidades de hora em hora, das 7h às 23h. Os bancos costumam mandar os dados à Pluggy uma vez por dia, então o aviso não chega na hora da compra.</p><button class="largo" data-a="parar-avisos">Desligar neste aparelho</button>'
   : podeAvisar() ? '<p>Receba um aviso neste aparelho quando o banco mostrar movimentação nova. O aviso mostra o nome e o valor.</p><button class="principal largo" data-a="avisos">Ligar avisos</button>'
-  : '<p>No iPhone, os avisos só funcionam com o app na Tela de Início. No Safari, toque em Compartilhar e em “Adicionar à Tela de Início”. Depois abra o Finanças pelo ícone e volte aqui.</p>'}</section>`
+  : '<p>No iPhone, os avisos só funcionam com o app na Tela de Início. No Safari, toque em Compartilhar e em “Adicionar à Tela de Início”. Depois abra o Prumo pelo ícone e volte aqui.</p>'}</section>`
 const fontesDoBanco = () => E.ligado ? [...new Map(E.banco.filter(x => x.source).map(x => [x.source, `${x.source_name ?? 'Sem nome'} (${x.account === 'cartao' ? 'cartão' : 'conta'})`]))] : []
 const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join(' e ')))}
   <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-k="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>${seg('tema', 'modo', { claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }, tema.modo)}</section>
@@ -266,7 +266,7 @@ const telaAjustes = () => `${topo('Ajustes', esc(E.pessoas.map(p => p.name).join
   ${cartaoAvisos()}
   <section class="cartao"><h2>Avisos de vencimento</h2><p>Chegam pelo Google Agenda, às 9h. Cada um precisa ter conectado a própria agenda no planner.</p><a class="botao" href="../">Abrir o planner</a></section>
   <button class="perigo largo" data-a="sair">Sair da conta</button>`
-const telaEntrar = () => { app.innerHTML = `<main class="entrada"><img class="logo" src="logo.svg" alt="" width="88" height="88"><h1>Finanças da casa</h1><p>Use o mesmo e-mail e senha do planner.</p><form data-f="entrar"><label>E-mail<input name="email" type="email" autocomplete="email" required></label><label>Senha<input name="senha" type="password" autocomplete="current-password" required></label><button class="principal">Entrar</button></form></main>` }
+const telaEntrar = () => { app.innerHTML = `<main class="entrada"><img class="logo" src="logo.svg" alt="" width="88" height="88"><h1>Prumo</h1><p>Use o mesmo e-mail e senha do planner.</p><form data-f="entrar"><label>E-mail<input name="email" type="email" autocomplete="email" required></label><label>Senha<input name="senha" type="password" autocomplete="current-password" required></label><button class="principal">Entrar</button></form></main>` }
 const telaSemFamilia = () => { app.innerHTML = '<main class="entrada"><h1>Falta entrar na família</h1><p>Abra o planner, crie a família ou use o código de convite. Depois volte aqui.</p><a class="botao" href="../">Abrir o planner</a><button data-a="sair">Sair da conta</button></main>' }
 
 // ---------- formulários ----------
@@ -374,7 +374,7 @@ const novidades = n => n ? `${n} ${n > 1 ? 'lançamentos novos' : 'lançamento n
 const lerSeVelho = () => { if (E.ligado && !(Date.now() - Date.parse(E.ligado.synced_at) < 6 * 36e5)) lerBanco().catch(e => console.warn(e)) }
 const LISTA = { lancamento: 'lancamentos', conta: 'contas', cartao: 'cartoes', limite: 'limites', economia: 'economias', prevista: 'previsoes', orcamento: 'orcamentos', parte: 'parteDividas' }
 const acoes = {
-  'ligar-tranca': async () => { await ligarTranca('Finanças da casa'); desenhar(); avisar('Face ID ligado neste app') },
+  'ligar-tranca': async () => { await ligarTranca('Prumo'); desenhar(); avisar('Face ID ligado neste app') },
   'desligar-tranca': () => { desligarTranca(); desenhar() },
   detalhe: b => { E.filtro = b.dataset.v; E.aba = 'analitico'; desenhar(); scrollTo(0, 0) },
   aba: b => { E.aba = b.dataset.v; E.filtro = ''; E.tirado = null; desenhar(); scrollTo(0, 0) },
@@ -485,7 +485,7 @@ const acoes = {
   avisos: async b => {
     // O iPhone só mostra o pedido se ele vier direto do toque.
     const deixou = await Notification.requestPermission()
-    if (deixou !== 'granted') throw new Error('Os avisos estão bloqueados. Libere nos Ajustes do celular, em Notificações, Finanças.')
+    if (deixou !== 'granted') throw new Error('Os avisos estão bloqueados. Libere nos Ajustes do celular, em Notificações, Prumo.')
     b.disabled = true
     try {
       const { chave: k } = await api.banco({ acao: 'chave-aviso' }), reg = await navigator.serviceWorker.ready
