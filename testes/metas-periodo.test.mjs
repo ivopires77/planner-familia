@@ -20,9 +20,9 @@ const finalizar = async (u, i, nome) => {
 }
 
 test('períodos: a semana de hoje mostra também as atrasadas', () => {
-  const l = [M('semana', '2027-01-03'), M('semana', '2026-12-20'), M('semana', '2026-12-20', { done: true }), M('mes', '2026-12-31'), M('semana', '2027-01-05')]
+  const l = [M('semana', '2027-01-02'), M('semana', '2026-12-20'), M('semana', '2026-12-20', { done: true }), M('mes', '2026-12-31'), M('semana', '2027-01-05')]
   const r = doPeriodo(l, 'semana', '2026-12-28', '2026-12-28')
-  assert.deepEqual([r.de, r.ate, r.itens.length, r.atrasadas.length], ['2026-12-28', '2027-01-03', 1, 1])
+  assert.deepEqual([r.de, r.ate, r.itens.length, r.atrasadas.length], ['2026-12-27', '2027-01-02', 1, 1])
   assert.equal(doPeriodo(l, 'semana', '2027-01-04', '2026-12-28').atrasadas.length, 0)
   assert.equal(doPeriodo(l, 'mes', '2026-12-28', '2026-12-28').itens.length, 1)
 })

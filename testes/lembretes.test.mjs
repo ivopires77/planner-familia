@@ -19,6 +19,7 @@ test('repetições: dia, semana e mês, sem perder o dia 31', () => {
   assert.equal(repeticoes('2027-01-01', 'dia', '2027-01-10').length, 10)
   assert.deepEqual(repeticoes('2027-01-01', 'semana', '2027-01-20'), ['2027-01-01', '2027-01-08', '2027-01-15'])
   assert.deepEqual(repeticoes('2027-01-31', 'mes', '2027-04-30'), ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30'])
+  assert.deepEqual(repeticoes('2027-01-07', 'quinzena', '2027-02-10'), ['2027-01-07', '2027-01-21', '2027-02-04'])
   assert.deepEqual(repeticoes('2027-01-01', '', undefined), ['2027-01-01'])
   assert.equal(ateSugerido('2027-01-01', 'dia'), '2027-04-01')
 })
@@ -31,6 +32,13 @@ test('avisa antes, uma vez só, e cada um recebe o que é seu', async () => {
   assert.deepEqual(await pegar('2028-03-10T14:00:02-03:00'), [['A', 'Dentista', 'Hoje às 14:30'], ['A', 'Segredo', 'Hoje às 14:30'], ['B', 'Dentista', 'Hoje às 14:30']])
   assert.deepEqual(await pegar('2028-03-10T14:05:00-03:00'), [])
   assert.deepEqual(await pegar('2028-03-10T20:00:00-03:00'), [['B', 'Lavar o banheiro', 'Amanhã']])
+})
+test('as atividades sem horário do dia seguinte chegam em um aviso só', async () => {
+  for (const t of ['Quarto', 'Banheiro', 'Marmita', 'Sala']) await tarefa(A, t, '2028-04-02', { de: A })
+  await tarefa(A, 'Médico', '2028-04-02', { hora: '20:30', min: 1440, de: A })
+  assert.deepEqual(await pegar('2028-04-01T20:00:00-03:00'), [['A', 'Amanhã: 4 atividades', 'Quarto, Banheiro, Marmita e mais 1']])
+  assert.deepEqual(await pegar('2028-04-01T20:05:00-03:00'), [])
+  assert.deepEqual(await pegar('2028-04-01T20:30:00-03:00'), [['A', 'Médico', 'Amanhã às 20:30']])
 })
 test('às 21h, junta tarefas e metas do dia que ficaram sem fazer', async () => {
   const id = await tarefa(A, 'Feita', '2028-03-12', { min: null, de: B })
