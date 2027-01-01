@@ -69,3 +69,9 @@ export function doPeriodo(metas, tipo, dia, ref = hoje()) {
 }
 // Novo prazo sugerido: conta do prazo atual, ou de hoje se ele já passou.
 export const adiar = (due, passo, ref = hoje()) => mover(passo, due && due > ref ? due : ref, 1)
+// Itens de compra por cômodo, em ordem alfabética; os que não têm cômodo ficam por último.
+export function porComodo(itens) {
+  const r = new Map()
+  for (const i of itens) r.set(i.room || '', [...r.get(i.room || '') ?? [], i])
+  return [...r].sort(([a], [b]) => !a - !b || a.localeCompare(b, 'pt-BR', { numeric: true }))
+}
