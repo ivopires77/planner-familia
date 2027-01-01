@@ -118,7 +118,7 @@ function demonstracao() {
   }
   Object.assign(b, {
     lists: ['Mercado', 'Roupas', 'Utensílios', 'Manutenções'].map((name, i) => ({ id: `l${i}`, name, owner_id: 'p1', private: false })).concat({ id: 'l9', name: 'Presente', owner_id: 'p1', private: true }),
-    list_items: [['l0', 'Leite', '6 caixas'], ['l0', 'Banana', '1 kg'], ['l0', 'Fralda', '1 pacote'], ['l1', 'Pijama infantil', 'Tamanho 4'], ['l3', 'Revisão do carro', ''], ['l9', 'Vinho para a surpresa', '']].map(([list_id, title, quantity], i) => ({ id: `i${i}`, list_id, title, quantity, in_cart: i === 1, purchase_id: null })),
+    list_items: [['l0', 'Leite', '6 caixas'], ['l0', 'Banana', '1 kg'], ['l0', 'Fralda', '1 pacote'], ['l1', 'Pijama infantil', 'Tamanho 4'], ['l3', 'Revisão do carro', ''], ['l9', 'Vinho para a surpresa', '']].map(([list_id, title, quantity], i) => ({ id: `i${i}`, list_id, title, quantity, room: '', in_cart: i === 1, purchase_id: null })),
     purchases: [],
   })
   const listas = async () => {
@@ -129,7 +129,7 @@ function demonstracao() {
   const fechar = (i, done) => { const m = b.goals.find(x => x.id === i.goal_id); if (m) m.done = done }
   const ligar = m => {
     const i = b.list_items.find(x => x.goal_id === m.id), compra = m.room && m.kind === 'comprar' && !m.target_value
-    if (compra && !i && !m.done) b.list_items.push({ id: `n${n++}`, list_id: 'casa', title: m.title, quantity: m.room, in_cart: false, purchase_id: null, goal_id: m.id })
+    if (compra && !i && !m.done) b.list_items.push({ id: `n${n++}`, list_id: 'casa', title: m.title, quantity: '', room: m.room, in_cart: false, purchase_id: null, goal_id: m.id })
     else if (!compra && i && !i.purchase_id) b.list_items = b.list_items.filter(x => x !== i)
   }
   b.lists.push({ id: 'casa', name: 'Itens para casa', owner_id: 'p1', private: false, home: true })
@@ -152,7 +152,7 @@ function demonstracao() {
     salvar: async (t, item) => {
       const x = b[t].find(y => y.id === item.id)
       if (x) { Object.assign(x, item); if (t === 'goals') ligar(x); return x }
-      const novo = { owner_id: eu, done: false, current_value: 0, in_cart: false, purchase_id: null, ...item, id: `n${n++}` }
+      const novo = { owner_id: eu, done: false, current_value: 0, in_cart: false, room: '', purchase_id: null, ...item, id: `n${n++}` }
       b[t].push(novo); if (t === 'goals') ligar(novo); return novo
     },
     salvarVarios: async (t, ids, campos) => b[t].filter(x => ids.includes(x.id)).map(x => Object.assign(x, campos)),
