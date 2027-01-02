@@ -1,5 +1,5 @@
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js'
-import { hoje, periodo, segunda, somar } from './datas.js'
+import { hoje, periodo, domingo, somar } from './datas.js'
 
 const ok = ({ data, error }) => { if (error) throw error; return data }
 
@@ -83,9 +83,9 @@ function real() {
 }
 
 function demonstracao() {
-  const s = segunda(hoje()), ano = Number(hoje().slice(0, 4))
+  const s = domingo(hoje()), ano = Number(hoje().slice(0, 4))
   let eu = 'p1', n = 100
-  const T = (id, title, dia, x = {}) => ({ id, title, date: somar(s, dia), owner_id: 'p1', assignee_id: null, sphere: 'pessoal', start_time: null, end_time: null, remind_min: null, goal_id: null, child_id: null, done: false, private: false, show_busy: false, notes: '', ...x })
+  const T = (id, title, dia, x = {}) => ({ id, title, date: somar(s, dia), owner_id: 'p1', assignee_id: null, sphere: 'pessoal', start_time: null, end_time: null, remind_min: null, goal_id: null, child_id: null, done: false, private: false, show_busy: false, notes: '', slot: '', ...x })
   const M = (id, title, area, x = {}) => ({ id, title, area, owner_id: 'p1', sphere: 'pessoal', horizon: 'ano', year: ano, parent_id: null, child_id: null, target_value: null, current_value: 0, unit: '', room: '', kind: 'organizar', due: null, done: false, private: false, notes: '', ...x })
   const K = (id, room, title, kind, x = {}) => M(id, title, 'familia', { room, kind, due: somar(hoje(), 35), ...x })
   const b = {
@@ -113,12 +113,13 @@ function demonstracao() {
       T('t4', 'Encomendar bolo da surpresa', 3, { assignee_id: 'p1', private: true, show_busy: true, start_time: '12:00', end_time: '13:00', goal_id: 'm7' }),
       T('t5', 'Aula do curso', 3, { owner_id: 'p2', assignee_id: 'p2', sphere: 'profissional', start_time: '19:00', end_time: '21:00', goal_id: 'm5' }),
       T('t6', 'Jantar a dois', 4, { start_time: '20:00', end_time: '22:00', goal_id: 'm3' }),
+      T('t8', 'Faxina', 4, { assignee_id: 'p1', slot: 'Faxina', series_id: 'demo' }), T('t9', 'Faxina', 11, { assignee_id: 'p1', slot: 'Faxina', series_id: 'demo' }),
       T('t7', 'Compras da semana', 5, { owner_id: 'p2', assignee_id: 'p1' }),
     ],
   }
   Object.assign(b, {
     lists: ['Mercado', 'Roupas', 'Utensílios', 'Manutenções'].map((name, i) => ({ id: `l${i}`, name, owner_id: 'p1', private: false })).concat({ id: 'l9', name: 'Presente', owner_id: 'p1', private: true }),
-    list_items: [['l0', 'Leite', '6 caixas'], ['l0', 'Banana', '1 kg'], ['l0', 'Fralda', '1 pacote'], ['l1', 'Pijama infantil', 'Tamanho 4'], ['l3', 'Revisão do carro', ''], ['l9', 'Vinho para a surpresa', '']].map(([list_id, title, quantity], i) => ({ id: `i${i}`, list_id, title, quantity, in_cart: i === 1, purchase_id: null })),
+    list_items: [['l0', 'Leite', '6 caixas'], ['l0', 'Banana', '1 kg'], ['l0', 'Fralda', '1 pacote'], ['l1', 'Pijama infantil', 'Tamanho 4'], ['l3', 'Revisão do carro', ''], ['l9', 'Vinho para a surpresa', '']].map(([list_id, title, quantity], i) => ({ id: `i${i}`, list_id, title, quantity, room: '', in_cart: i === 1, purchase_id: null })),
     purchases: [],
   })
   const listas = async () => {
@@ -129,7 +130,7 @@ function demonstracao() {
   const fechar = (i, done) => { const m = b.goals.find(x => x.id === i.goal_id); if (m) m.done = done }
   const ligar = m => {
     const i = b.list_items.find(x => x.goal_id === m.id), compra = m.room && m.kind === 'comprar' && !m.target_value
-    if (compra && !i && !m.done) b.list_items.push({ id: `n${n++}`, list_id: 'casa', title: m.title, quantity: m.room, in_cart: false, purchase_id: null, goal_id: m.id })
+    if (compra && !i && !m.done) b.list_items.push({ id: `n${n++}`, list_id: 'casa', title: m.title, quantity: '', room: m.room, in_cart: false, purchase_id: null, goal_id: m.id })
     else if (!compra && i && !i.purchase_id) b.list_items = b.list_items.filter(x => x !== i)
   }
   b.lists.push({ id: 'casa', name: 'Itens para casa', owner_id: 'p1', private: false, home: true })
@@ -152,7 +153,7 @@ function demonstracao() {
     salvar: async (t, item) => {
       const x = b[t].find(y => y.id === item.id)
       if (x) { Object.assign(x, item); if (t === 'goals') ligar(x); return x }
-      const novo = { owner_id: eu, done: false, current_value: 0, in_cart: false, purchase_id: null, ...item, id: `n${n++}` }
+      const novo = { owner_id: eu, done: false, current_value: 0, in_cart: false, room: '', purchase_id: null, ...item, id: `n${n++}` }
       b[t].push(novo); if (t === 'goals') ligar(novo); return novo
     },
     salvarVarios: async (t, ids, campos) => b[t].filter(x => ids.includes(x.id)).map(x => Object.assign(x, campos)),

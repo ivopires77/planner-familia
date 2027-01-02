@@ -16,6 +16,7 @@ const CATEGORIAS = [[/groceries/i, 'Mercado'], [/education|school|university|kin
 export const categoria = (c, kind) => kind === 'entrada' ? (/salary|retirement/i.test(c) ? 'Salário' : 'Outros') : CATEGORIAS.find(([r]) => r.test(c ?? ''))?.[1] ?? 'Outros'
 
 export const diaBR = s => /T00:00:00(\.0+)?Z$/.test(s) || s.length === 10 ? s.slice(0, 10) : new Date(s).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+const horaBR = s => s.length === 10 || /T00:00:00(\.0+)?Z$/.test(s) ? null : new Date(s).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
 const somarMes = (m, n) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 10) }
 const distancia = (a, b) => (+a.slice(0, 4) - +b.slice(0, 4)) * 12 + +a.slice(5, 7) - +b.slice(5, 7)
 const limpar = s => String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -86,7 +87,7 @@ export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde, h
     const month = !cartao ? date.slice(0, 7) + '-01' : meses.get(t.id) ?? mesDe(t)
     if (!valor || (cartao ? month < desde.slice(0, 7) + '-01' : date < desde)) return []
     const kind = t.type === 'CREDIT' ? 'entrada' : 'gasto', bruto = limpar(t.description) || 'Sem nome', title = (p ? semParcela(bruto) : bruto).slice(0, 80), reason = motivo(t, cartao)
-    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: kind === 'entrada' && SALARIO.test(bruto) ? 'Salário' : categoria(t.category, kind), amount: valor, date, month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
+    return [{ bank_id: t.id, account: cartao ? 'cartao' : 'conta', kind, title, category: kind === 'entrada' && SALARIO.test(bruto) ? 'Salário' : categoria(t.category, kind), amount: valor, date, hour: cartao ? null : horaBR(t.date), month, part: p?.[0] ?? 1, parts: p?.[1] ?? 1,
       purchase: p ? [title.toLowerCase(), p[1], compra ?? (juntas ? date : ''), t.accountId].join('|') : null, ignored: !!reason, reason,
       source: t.accountId, source_name: limpar(String(nome).replace(/[\d*.-]{4,}/g, '')).slice(0, 40) || null }] // sem número de conta ou cartão
   })
@@ -150,4 +151,26 @@ export function textoAviso(novas, hoje = new Date().toISOString().slice(0, 10)) 
   if (!l.length) return null
   const linha = x => `${x.title}: ${x.kind === 'entrada' ? '+' : '−'} ${rs(x.amount)}${x.parts > 1 ? `, parcela ${x.part} de ${x.parts}` : ''}`
   return { title: l.length > 1 ? `${l.length} movimentações novas` : l[0].kind === 'entrada' ? 'Dinheiro entrou' : 'Gasto novo', body: [...l.slice(0, 3).map(linha), ...l.length > 3 ? [`e mais ${l.length - 3}`] : []].join('\n') }
+}
+
+// Mesmo nome com outro número ou acento é o mesmo lugar.
+export const letras = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')
+// Um item de orçamento por lugar, com a soma do mês. "aprendidas" traz o nome e a categoria que a pessoa já usa.
+export function montarOrcamento(linhas, { mes, inicio, fora = [], aprendidas = new Map() }) {
+  const g = new Map(), devolvidas = linhas.filter(x => x.kind === 'entrada' && x.account === 'cartao' && x.month === mes)
+  for (const x of linhas) {
+    // Fica de fora o que não é gasto de verdade e o que a pessoa tirou do Resumo.
+    if (x.kind !== 'gasto' || x.month !== mes || x.ignored || fora.includes(x.source)) continue
+    const volta = devolvidas.findIndex(e => e.source === x.source && e.title === x.title && e.amount === x.amount)
+    if (volta >= 0) { devolvidas.splice(volta, 1); continue } // compra devolvida na mesma fatura
+    const fim = x.parts > 1 ? somarMes(mes, x.parts - x.part) : null
+    if (fim && fim < inicio) continue // a última parcela já passou
+    const k = letras(x.title) + (fim ? '|' + x.purchase + fim : '')
+    g.has(k) ? g.get(k).l.push(x) : g.set(k, { fim, l: [x] })
+  }
+  return [...g.values()].map(({ fim, l }) => {
+    const a = aprendidas.get(letras(l[0].title)), cent = l.reduce((t, x) => t + Math.round(x.amount * 100), 0)
+    return { title: a?.title ?? l[0].title, category: a?.category ?? l[0].category, amount: cent / 100, first_month: inicio, last_month: fim, base_month: mes,
+      history: l.sort((a, b) => a.date.localeCompare(b.date)).map(x => ({ dia: x.date, nome: x.title, valor: x.amount })) }
+  }).sort((a, b) => b.amount - a.amount)
 }

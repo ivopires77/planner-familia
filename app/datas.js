@@ -1,7 +1,8 @@
 export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const data = s => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d) }
 export const somar = (s, n) => { const d = data(s); d.setDate(d.getDate() + n); return iso(d) }
-export const segunda = s => somar(s, -((data(s).getDay() + 6) % 7))
+// A semana da família vai de domingo a sábado.
+export const domingo = s => somar(s, -data(s).getDay())
 export const hoje = () => iso(new Date())
 export function idade(nasc, ref = hoje()) {
   const n = data(nasc), r = data(ref)
@@ -24,10 +25,10 @@ export function progresso(meta, tarefas) {
 export function periodo(visao, dia) {
   if (visao === 'dia') return { de: dia, ate: dia, dias: [dia] }
   const d = data(dia), mes = visao === 'mes'
-  const de = mes ? iso(new Date(d.getFullYear(), d.getMonth(), 1)) : segunda(dia)
+  const de = mes ? iso(new Date(d.getFullYear(), d.getMonth(), 1)) : domingo(dia)
   const ate = mes ? iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)) : somar(de, 6)
-  const dias = [], fim = somar(segunda(ate), 6)
-  for (let x = segunda(de); x <= fim; x = somar(x, 1)) dias.push(x)
+  const dias = [], fim = somar(domingo(ate), 6)
+  for (let x = domingo(de); x <= fim; x = somar(x, 1)) dias.push(x)
   return { de, ate, dias }
 }
 export function mover(visao, dia, n) {
@@ -37,11 +38,13 @@ export function mover(visao, dia, n) {
 }
 // Dias de uma tarefa que se repete. No mês, conta sempre do primeiro dia, para o 31 não virar 28 depois de fevereiro.
 export function repeticoes(dia, cada, ate) {
-  const r = [dia], passo = { dia: i => somar(dia, i), semana: i => somar(dia, i * 7), mes: i => mover('mes', dia, i) }[cada]
+  const r = [dia], passo = { dia: i => somar(dia, i), semana: i => somar(dia, i * 7), quinzena: i => somar(dia, i * 14), mes: i => mover('mes', dia, i) }[cada]
   for (let i = 1; passo && passo(i) <= ate; i++) r.push(passo(i))
   return r
 }
-export const ateSugerido = (dia, cada) => mover('mes', dia, { dia: 3, semana: 6, mes: 12 }[cada])
+export const ateSugerido = (dia, cada) => mover('mes', dia, { dia: 3, semana: 6, quinzena: 6, mes: 12 }[cada])
+// Vaga fixa em que ainda não se escolheu o que fazer.
+export const aEscolher = t => !!t.slot && t.title === t.slot
 // ---------- metas da casa ----------
 export const concluida = m => m.done || (!!m.target_value && Number(m.current_value) >= Number(m.target_value))
 // Junta as metas por cômodo, na ordem em que foram criadas. O que já foi feito em anos anteriores sai da tela.
@@ -66,6 +69,12 @@ export function doPeriodo(metas, tipo, dia, ref = hoje()) {
 }
 // Novo prazo sugerido: conta do prazo atual, ou de hoje se ele já passou.
 export const adiar = (due, passo, ref = hoje()) => mover(passo, due && due > ref ? due : ref, 1)
+// Itens de compra por cômodo, em ordem alfabética; os que não têm cômodo ficam por último.
+export function porComodo(itens) {
+  const r = new Map()
+  for (const i of itens) r.set(i.room || '', [...r.get(i.room || '') ?? [], i])
+  return [...r].sort(([a], [b]) => !a - !b || a.localeCompare(b, 'pt-BR', { numeric: true }))
+}
 // ---------- resumo ----------
 // Separa os itens de um período: o que ficou para trás, o que vem de hoje em diante e o que já passou.
 // Um evento de vários dias aparece em cada dia, mas conta uma vez só.

@@ -1,6 +1,6 @@
 // Lê as compras de cada pessoa na Pluggy. Só leitura: aqui não existe pagamento nem Pix.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0'
-import { traduzir, casar, conciliar, lerChaves, lerItens, textoAviso } from './nucleo.js'
+import { traduzir, casar, conciliar, lerChaves, lerItens, textoAviso, letras, montarOrcamento } from './nucleo.js'
 import { novaChave, publica, pedido } from './aviso.js'
 
 const env = (n: string) => (Deno.env.get(n) ?? '').trim()
@@ -69,6 +69,18 @@ async function atualizar(dono: any) {
   return novas
 }
 
+// Lê um mês do banco e monta o orçamento a partir dele. Não lança nada nem mexe nas compras já guardadas.
+async function orcar(dono: any, mes: string) {
+  const user_id = dono.user_id, inicio = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7) + '-01'
+  if (!/^20\d\d-(0[1-9]|1[0-2])-01$/.test(mes) || mes >= inicio) throw new Aviso('Escolha um mês que já terminou.')
+  if (ok(await db.from('fin_budget').select('id').eq('owner_id', user_id).not('base_month', 'is', null).limit(1)).length) throw new Aviso('Seu orçamento já foi montado. Agora é só editar.')
+  const { household_id } = ok(await db.from('profiles').select('household_id').eq('user_id', user_id).single()), aprendidas = new Map()
+  for (const b of ok(await db.from('fin_bank').select('title, date, fin_entries!inner(title, category)').eq('owner_id', user_id).eq('kind', 'gasto').order('date').limit(1000))) aprendidas.set(letras(b.title), b.fin_entries)
+  const itens = montarOrcamento(await ler(await chavesDe(dono), mes), { mes, inicio, fora: dono.hidden ?? [], aprendidas })
+  if (itens.length) ok(await db.from('fin_budget').insert(itens.map((x: any) => ({ ...x, household_id, owner_id: user_id, shared: false }))))
+  return itens.length
+}
+
 // ---------- avisos no celular ----------
 const guardado = async (name: string) => ok(await db.from('server_keys').select('value').eq('name', name).maybeSingle())?.value as string | undefined
 // A chave que assina os avisos nasce no servidor, na primeira vez, e nunca sai dele.
@@ -111,7 +123,11 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {
     const senha = req.headers.get('x-cron')
-    if (senha) return senha === await guardado('cron') ? json({ avisos: await rodada() }) : json({ erro: 'Não autorizado' }, 401)
+    if (senha) {
+      if (senha !== await guardado('cron')) return json({ erro: 'Não autorizado' }, 401)
+      const p = await req.json().catch(() => ({}))
+      return json(p.acao === 'orcamento' ? { itens: await orcar(ok(await db.from('fin_bank_owners').select('*').eq('user_id', p.user_id).single()), p.mes) } : { avisos: await rodada() })
+    }
     const { data: { user } } = await db.auth.getUser((req.headers.get('Authorization') ?? '').replace('Bearer ', ''))
     if (!user) return json({ erro: 'Entre na sua conta' }, 401)
     const { acao, ...b } = await req.json().catch(() => ({}))
@@ -153,6 +169,7 @@ Deno.serve(async req => {
       dono = ok(await db.from('fin_bank_owners').update({ extra_items: [...(dono.extra_items ?? []), ...novos] }).eq('user_id', user.id).select().single())
     }
     if (!dono) return json({ conectado: false })
+    if (acao === 'orcamento') return json({ itens: await orcar(dono, String(b.mes)) })
     const novas = await atualizar(dono)
     return json({ conectado: true, novas: novas.filter((n: any) => !n.ignored).length })
   } catch (e) {

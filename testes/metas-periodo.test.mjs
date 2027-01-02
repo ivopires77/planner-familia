@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, criarBanco } from './banco.mjs'
-import { adiar, doPeriodo, prazoGeral } from '../app/datas.js'
+import { adiar, doPeriodo, porComodo, prazoGeral } from '../app/datas.js'
 const M = (horizon, due, x = {}) => ({ horizon, due, room: '', done: false, target_value: null, current_value: 0, ...x })
 let como, fam
 after(() => como.fechar())
@@ -20,9 +20,9 @@ const finalizar = async (u, i, nome) => {
 }
 
 test('períodos: a semana de hoje mostra também as atrasadas', () => {
-  const l = [M('semana', '2027-01-03'), M('semana', '2026-12-20'), M('semana', '2026-12-20', { done: true }), M('mes', '2026-12-31'), M('semana', '2027-01-05')]
+  const l = [M('semana', '2027-01-02'), M('semana', '2026-12-20'), M('semana', '2026-12-20', { done: true }), M('mes', '2026-12-31'), M('semana', '2027-01-05')]
   const r = doPeriodo(l, 'semana', '2026-12-28', '2026-12-28')
-  assert.deepEqual([r.de, r.ate, r.itens.length, r.atrasadas.length], ['2026-12-28', '2027-01-03', 1, 1])
+  assert.deepEqual([r.de, r.ate, r.itens.length, r.atrasadas.length], ['2026-12-27', '2027-01-02', 1, 1])
   assert.equal(doPeriodo(l, 'semana', '2027-01-04', '2026-12-28').atrasadas.length, 0)
   assert.equal(doPeriodo(l, 'mes', '2026-12-28', '2026-12-28').itens.length, 1)
 })
@@ -42,7 +42,7 @@ test('meta da semana ou do mês precisa de prazo', async () => {
 test('compra da casa entra na lista, uma vez só, e acompanha a meta', async () => {
   const g = await meta(A, 'Difusor'), h = await meta(B, 'Tapete')
   const i = await item(g)
-  assert.deepEqual([i.title, i.quantity, i.lista], ['Difusor', 'Sala', 'Itens para casa'])
+  assert.deepEqual([i.title, i.room, i.lista], ['Difusor', 'Sala', 'Itens para casa'])
   assert.equal((await item(h)).list_id, i.list_id)
   await como(B, `update goals set title='Difusor elétrico', due='2027-02-08' where id=$1`, [g])
   assert.equal((await item(g)).title, 'Difusor elétrico')
@@ -69,4 +69,13 @@ test('ninguém liga um item a uma meta por conta própria', async () => {
   const i = await item(await meta(A, 'Bandeja'))
   await assert.rejects(como(A, `update list_items set goal_id=null where id=$1`, [i.id]), /permission denied/)
   await assert.rejects(como(A, `update lists set home=false`), /permission denied/)
+})
+test('os dois põem itens na lista da casa, cada um no seu cômodo', async () => {
+  const { list_id } = await item(await meta(A, 'Vaso'))
+  await como(B, `insert into list_items(list_id,title,room) values($1,'Panela','Cozinha')`, [list_id])
+  await como(A, `update list_items set room='Copa' where title='Panela'`)
+  assert.equal((await como(B, `select room from list_items where title='Panela'`))[0].room, 'Copa')
+  const g = await meta(B, 'Espelho'); await como(A, `update goals set room='Quarto 2' where id=$1`, [g])
+  assert.equal((await item(g)).room, 'Quarto 2')
+  assert.deepEqual(porComodo([{ room: '' }, { room: 'Sala' }, { room: 'Cozinha' }, { room: 'Sala' }]).map(([n, l]) => [n, l.length]), [['Cozinha', 1], ['Sala', 2], ['', 1]])
 })

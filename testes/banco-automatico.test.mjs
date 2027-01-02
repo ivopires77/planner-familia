@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, criarBanco } from './banco.mjs'
-import { traduzir, conciliar, textoAviso } from '../supabase/functions/banco/nucleo.js'
+import { traduzir, conciliar, textoAviso, montarOrcamento, letras } from '../supabase/functions/banco/nucleo.js'
 import { planejar, duvidas, doMesmoNome, criadas } from '../app/financas/contas.js'
 const b = (id, title, o = {}) => ({ id, title, kind: 'gasto', category: 'Outros', account: 'conta', source: 'c', source_name: 'Conta', amount: 10, date: '2026-12-10', month: '2026-12-01', part: 1, parts: 1, purchase: null, ignored: false, entry_id: null, ...o })
 const e = (id, title, o = {}) => ({ id, title, kind: 'gasto', category: 'Outros', amount: 10, date: '2026-12-10', month: '2026-12-01', part: 1, parts: 1, group_id: null, bill_id: null, shared: false, ...o })
@@ -70,4 +70,14 @@ test('avisos: aparelhos e chaves são só do servidor', async () => {
   for (const u of [A, B, null]) for (const q of ['select * from push_subs', 'select * from server_keys']) await assert.rejects(como(u, q), /permission denied/)
   await assert.rejects(como.servidor(`insert into push_subs values ('https://exemplo.com/x','${A}','k','a')`), /check constraint/)
   await como.servidor(`insert into push_subs values ('https://web.push.apple.com/x','${A}','k','a')`)
+})
+test('orçamento pelo banco: junta por lugar, usa a categoria da pessoa e pula o que acabou', () => {
+  const mes = '2026-11-01', x = (title, amount, o = {}) => ({ title, amount, kind: 'gasto', category: 'Outros', month: mes, date: '2026-11-05', part: 1, parts: 1, purchase: null, ignored: false, reason: null, source: 'c', ...o })
+  const l = montarOrcamento([x('LOJA 1', 10.1), x('Loja 2', 20.2), x('PIX', 9, { ignored: true }), x('IDA', 3, { reason: 'passagem' }), x('TROCA', 9), x('TROCA', 9, { kind: 'entrada', account: 'cartao' }), x('SICLANO', 9, { source: 'fora' }), x('OUTRO MES', 9, { month: '2026-12-01' }), x('RENDA', 9, { kind: 'entrada' }), x('SOFA', 5, { part: 2, parts: 4, purchase: 's' }), x('PNEU', 5, { part: 3, parts: 3, purchase: 'p' })],
+    { mes, inicio: '2026-12-01', fora: ['fora'], aprendidas: new Map([[letras('LOJA'), { title: 'Lojinha', category: 'Casa' }]]) })
+  assert.deepEqual(l.map(i => [i.title, i.category, i.amount, i.last_month, i.history.length]), [['Lojinha', 'Casa', 30.3, null, 2], ['SOFA', 'Outros', 5, '2027-01-01', 1], ['IDA', 'Outros', 3, null, 1]])
+})
+test('hora da compra: só a da conta, no horário de São Paulo', () => {
+  const h = (date, tipo = 'BANK') => traduzir({ tipo, transacoes: [{ id: 'h', accountId: 'k', description: 'DEBITO DE CARTAO', amount: -10, type: 'DEBIT', status: 'POSTED', date }] }, '2026-12-01')[0].hour
+  assert.deepEqual([h('2026-12-21T01:13:20.000Z'), h('2026-12-21T03:05:00.000Z'), h('2026-12-21T00:00:00.000Z'), h('2026-12-21T13:00:00.000Z', 'CREDIT')], ['22:13', '00:05', null, null])
 })

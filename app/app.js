@@ -1,5 +1,7 @@
 import { api } from './dados.js'
-import { iso, data, somar, segunda, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, doPeriodo, adiar, repeticoes, ateSugerido, resumir } from './datas.js'
+import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from './tranca.js'
+import { semRede, esperarRede, guardarLogin } from './conexao.js'
+import { iso, data, somar, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, porComodo, doPeriodo, adiar, repeticoes, ateSugerido, aEscolher, resumir } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -12,7 +14,7 @@ const TRABALHOS = { rotina: 'Rotina', organizar: 'Organizar', limpeza: 'Limpeza'
 const HORIZONTES = { semana: 'Semana', casa: 'Casa', mes: 'Mês', ano: 'Ano', longo: 'Longo prazo' }
 const app = $('#app'), janela = $('#janela')
 
-const E = { eu: null, aba: 'semana', avisos: false, filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null, refMeta: hoje(),
+const E = { eu: null, aba: 'semana', para: 'eu', avisos: false, filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null, comodoItem: '', refMeta: hoje(),
   familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] },
   resumo: { visao: 'dia', eventos: [], estado: 'lendo' } }
 
@@ -23,6 +25,8 @@ const cor = id => id ? `p${E.pessoas.findIndex(p => p.user_id === id) + 1}` : 'p
 const podeMeta = m => m.owner_id === E.eu.id || m.area !== 'pessoal'
 const nomeMeta = m => m.room ? `${m.room}: ${m.title}` : m.title
 const itemDaMeta = m => E.itens.find(i => i.goal_id === m.id)
+// O Planejar é sempre de uma semana, seja qual for a visão da Agenda.
+const visaoAtual = () => E.aba === 'planejar' ? 'semana' : E.visao
 const podeTarefa = t => t.owner_id === E.eu.id || (!t.private && (!t.assignee_id || t.assignee_id === E.eu.id))
 
 let relogio
@@ -48,7 +52,7 @@ async function recarregar() {
 }
 let pedido = 0
 async function carregarPeriodo() {
-  const n = ++pedido, { dias } = periodo(E.visao, E.dia), s = dias[0], fim = data(somar(dias.at(-1), 1))
+  const n = ++pedido, { dias } = periodo(visaoAtual(), E.dia), s = dias[0], fim = data(somar(dias.at(-1), 1))
   const o = await api.ocupado(s, dias.at(-1))
   if (n !== pedido) return
   E.ocupado = o; E.google.eventos = []
@@ -56,7 +60,7 @@ async function carregarPeriodo() {
   try {
     const g = await api.agenda({ acao: 'eventos', de: data(s).toISOString(), ate: fim.toISOString() })
     if (n !== pedido) return
-    E.google = g; desenhar()
+    E.google = g; redesenhar()
   } catch (e) { console.warn(e) }
 }
 // O Resumo é sempre de hoje, então lê o Google à parte do período aberto na Agenda. A grade do mês já inclui a semana inteira.
@@ -78,11 +82,21 @@ function sincronizar() {
 // ---------- telas ----------
 const topo = (titulo, sub, filtros) => `<header><div><h1>${titulo}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="icones">${filtros == null ? '' : `<button data-a="filtros" aria-label="Filtros" aria-expanded="${E.filtros}">${icone('filtro')}${filtros ? `<span class="conta">${filtros}</span>` : ''}</button>`}
   <button data-a="aba" data-v="ajustes" aria-label="Ajustes" ${E.aba === 'ajustes' ? 'aria-current="page"' : ''}>${icone('ajustes')}</button></div></header>`
+const telas = () => ({ resumo: telaResumo, semana: telaAgenda, planejar: telaPlanejar, metas: telaMetas, listas: telaListas, filhos: telaFilhos, ajustes: telaAjustes })[E.aba]()
+// Enquanto a pessoa escreve, troca só as listas: refazer a tela apagaria o texto e fecharia o teclado.
+const digitando = () => !!document.activeElement?.closest('.rapida') || [...document.querySelectorAll('.rapida input')].some(i => i.value)
+function redesenhar() {
+  if (!digitando()) return desenhar()
+  const nova = document.createElement('template'); nova.innerHTML = telas()
+  for (const s of ['header p', '.grade', '[data-lista]']) {
+    const novas = nova.content.querySelectorAll(s)
+    app.querySelectorAll(`main ${s}`).forEach((x, i) => { if (novas[i] && !x.contains(document.activeElement)) x.innerHTML = novas[i].innerHTML })
+  }
+}
 function desenhar() {
-  const telas = { resumo: telaResumo, semana: telaAgenda, metas: telaMetas, listas: telaListas, filhos: telaFilhos, ajustes: telaAjustes }
-  const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === E.aba ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
+  const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === (E.aba === 'planejar' ? 'semana' : E.aba) ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(pessoa(E.eu.id))}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
-    <main>${telas[E.aba]()}</main>
+    <main>${telas()}</main>
     <nav>${aba('resumo', 'Resumo')}${aba('semana', 'Agenda')}${aba('metas', 'Metas')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button>${aba('listas', 'Listas')}${aba('filhos', 'Filhos')}</nav>`
 }
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
@@ -121,15 +135,28 @@ function telaAgenda() {
   const nomes = { dia: ['Dia anterior', 'Próximo dia'], semana: ['Semana anterior', 'Próxima semana'], mes: ['Mês anterior', 'Próximo mês'] }[E.visao]
   const tarefas = porDia.filter(x => x.d >= de && x.d <= ate).flatMap(x => x.itens).filter(x => x.tarefa)
   const titulo = semana ? `${fmt(de, { day: 'numeric', month: 'short' })} a ${fmt(ate, { day: 'numeric', month: 'short' })}` : fmt(E.dia, { month: 'long', year: 'numeric' })
-  const doDia = porDia.find(x => x.d === E.dia).itens
   return `${topo(titulo, tarefas.length ? `${tarefas.filter(t => t.feita).length} de ${tarefas.length} feitas` : 'Nada marcado', (E.esfera !== 'tudo') + (E.quem !== 'todos'))}
     <div class="barra-topo"><div class="seg" role="group" aria-label="Ver por">${Object.entries({ dia: 'Dia', semana: 'Semana', mes: 'Mês' }).map(([k, v]) => `<button data-a="visao" data-v="${k}" aria-pressed="${E.visao === k}">${v}</button>`).join('')}</div>
       <div class="setas"><button data-a="mover" data-v="-1" aria-label="${nomes[0]}">‹</button><button data-a="mover" data-v="0">Hoje</button><button data-a="mover" data-v="1" aria-label="${nomes[1]}">›</button></div></div>
+    <button class="planejar" data-a="planejar">${icone('semana')}Planejar a semana</button>
     ${E.filtros ? `<div class="painel"><div><p>Tipo</p>${filtro('esfera', { tudo: 'Tudo', pessoal: 'Pessoal', profissional: 'Profissional' })}</div><div><p>De quem</p>${filtro('quem', { todos: 'Nós dois', eu: 'Só eu' })}</div></div>` : ''}
     <div class="agenda ${E.visao === 'dia' ? 'um' : ''}">${E.visao === 'dia' ? '' : `<div class="calendario ${semana ? 'sete' : ''}">${nomesDias(dias)}<div class="grade">${porDia.map(x => celula(x, { de, ate, acao: 'escolher-dia', marcado: E.dia, semana })).join('')}</div>
       <div class="legenda">${E.pessoas.map(p => `<span class="${cor(p.user_id)}">${esc(p.name)}</span>`).join('')}<span class="p0">Os dois</span></div></div>`}
       <section class="dia"><h2><span>${E.dia === h ? 'Hoje, ' : ''}${fmt(E.dia, { weekday: 'long', day: 'numeric', month: 'long' })}</span><button data-a="nova-tarefa" data-v="${E.dia}">+ Tarefa</button></h2>
-        ${doDia.length ? `<ul>${doDia.map(x => x.x).join('')}</ul>` : '<p class="vazio">Dia livre</p>'}</section></div>`
+        <div data-lista>${listaDoDia(E.dia)}</div>${rapida(E.dia)}</section></div>`
+}
+function listaDoDia(d) { const l = itensDoDia(d); return l.length ? `<ul>${l.map(x => x.x).join('')}</ul>` : '<p class="vazio">Dia livre</p>' }
+// Escrever e tocar em Enter já marca no dia; o resto se ajusta depois, tocando na atividade.
+const rapida = d => `<form class="rapida" data-f="rapida"><input type="hidden" name="date" value="${d}"><input name="title" maxlength="200" placeholder="O que fazer?" aria-label="Atividade para ${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}" autocomplete="off" enterkeyhint="done" required><button class="principal" aria-label="Adicionar">+</button></form>`
+function telaPlanejar() {
+  const { de, ate, dias } = periodo('semana', E.dia), h = hoje(), passados = dias.filter(d => d < h), futuros = dias.filter(d => d >= h), n = E.tarefas.filter(t => t.date >= de && t.date <= ate).length
+  const dia = d => `<section class="cartao dia"><h2><span>${d === h ? 'Hoje, ' : d === somar(h, 1) ? 'Amanhã, ' : ''}${fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })}</span></h2><div data-lista>${listaDoDia(d)}</div>${rapida(d)}</section>`
+  const curtoMes = d => fmt(d, { day: 'numeric', month: 'short' })
+  return `<header><div class="com-volta"><button data-a="aba" data-v="semana" aria-label="Voltar para a Agenda">${icone('voltar')}</button><div><h1>Planejar a semana</h1><p>${n ? `${n} ${n > 1 ? 'atividades' : 'atividade'}` : 'Nada marcado'}</p></div></div></header>
+    <div class="barra-topo"><strong>${curtoMes(de)} a ${curtoMes(ate)}</strong><div class="setas"><button data-a="mover" data-v="-1" aria-label="Semana anterior">‹</button><button data-a="mover" data-v="0">Hoje</button><button data-a="mover" data-v="1" aria-label="Próxima semana">›</button></div></div>
+    ${E.pessoas.length > 1 ? `<div class="barra-topo"><span>Quem vai fazer</span>${filtro('para', { eu: 'Eu', dois: 'Os dois' })}</div>` : ''}
+    ${passados.length && futuros.length ? `<details class="passados"><summary>Dias que já passaram</summary>${passados.map(dia).join('')}</details>` : passados.map(dia).join('')}
+    <div class="semana">${futuros.map(dia).join('')}</div>`
 }
 function telaResumo() {
   const h = hoje(), { visao, eventos, estado } = E.resumo
@@ -152,8 +179,11 @@ const noDia = (g, d) => g.dia_todo ? g.inicio <= d && d < g.fim : iso(new Date(g
 const hora = t => t.start_time ? t.start_time.slice(0, 5) + (t.end_time ? `–${t.end_time.slice(0, 5)}` : '') : ''
 function linhaTarefa(t) {
   const filho = E.filhos.find(f => f.id === t.child_id), meta = E.metas.find(m => m.id === t.goal_id), pode = podeTarefa(t)
-  const d = [hora(t), pessoa(t.assignee_id), t.sphere === 'profissional' ? 'Trabalho' : '', filho?.name, meta && `Meta: ${nomeMeta(meta)}`].filter(Boolean)
-  return `<li class="item ${cor(t.assignee_id)} ${t.done ? 'feita' : ''}"><input type="checkbox" data-a="feita" data-id="${t.id}" ${t.done ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Concluir ${esc(t.title)}">
+  const marca = `<input type="checkbox" data-a="feita" data-id="${t.id}" ${t.done ? 'checked' : ''} ${pode ? '' : 'disabled'} aria-label="Concluir ${esc(t.title)}">`
+  if (E.aba === 'planejar' && aEscolher(t) && pode && !t.done) return `<li class="item ${cor(t.assignee_id)}">${marca}<div class="vaga"><button class="corpo" data-a="tarefa" data-id="${t.id}"><b>${esc(t.slot)}</b><small>${esc([hora(t), pessoa(t.assignee_id)].filter(Boolean).join(' · '))}</small></button>
+    <form class="rapida" data-f="vaga"><input type="hidden" name="id" value="${t.id}"><input name="title" maxlength="200" placeholder="O que vai ser desta vez?" aria-label="O que vai ser em ${esc(t.slot)}" autocomplete="off" enterkeyhint="done" required><button class="principal" aria-label="Escolher">✓</button></form></div></li>`
+  const d = [aEscolher(t) ? 'Falta escolher o que fazer' : t.slot, hora(t), pessoa(t.assignee_id), t.sphere === 'profissional' ? 'Trabalho' : '', filho?.name, meta && `Meta: ${nomeMeta(meta)}`].filter(Boolean)
+  return `<li class="item ${cor(t.assignee_id)} ${t.done ? 'feita' : ''}">${marca}
     <button class="corpo" data-a="tarefa" data-id="${t.id}"><b>${esc(t.title)}${t.private ? icone('cadeado') : ''}</b><small>${esc(d.join(' · '))}</small></button></li>`
 }
 
@@ -182,15 +212,15 @@ function linhaCasa(m, limite) {
     ${m.target_value ? `<button class="mais-um" data-a="mais-um" data-id="${m.id}" ${pode && !feita ? '' : 'disabled'} aria-label="${feita ? 'Completo' : 'Somar 1 em'} ${esc(nome)}">${feita ? '✓' : '+1'}</button>` : ''}</li>`
 }
 function telaCasa() {
-  const cs = comodos(E.metas, Number(hoje().slice(0, 4))), c = cs.find(x => x.nome === E.comodo), todas = cs.flatMap(x => x.itens), limite = prazoGeral(todas), nova = '<button class="principal largo" data-a="nova-meta">Criar meta</button>'
-  if (c) return `<header><div class="com-volta"><button data-a="comodo" aria-label="Voltar para os cômodos">${icone('voltar')}</button><div><h1>${esc(c.nome)}</h1><p>${c.feitas} de ${c.itens.length} ${c.feitas === 1 ? 'feita' : 'feitas'}</p></div></div></header>
-    ${Object.entries(TRABALHOS).map(([k, n]) => [n, c.itens.filter(m => (m.target_value ? 'rotina' : m.kind) === k)]).filter(([, l]) => l.length).map(([n, l]) => `<section class="cartao trabalho"><h2>${n}</h2><ul>${l.map(m => linhaCasa(m, limite)).join('')}</ul></section>`).join('')}${nova}`
+  const cs = comodos(E.metas, Number(hoje().slice(0, 4))), c = E.comodo && (cs.find(x => x.nome === E.comodo) ?? { nome: E.comodo, itens: [], feitas: 0 }), todas = cs.flatMap(x => x.itens), limite = prazoGeral(todas), novo = '<button class="principal largo" data-a="novo-comodo">Novo cômodo</button>'
+  if (c) return `<header><div class="com-volta"><button data-a="comodo" aria-label="Voltar para os cômodos">${icone('voltar')}</button><div><h1>${esc(c.nome)}</h1><p>${c.itens.length ? `${c.feitas} de ${c.itens.length} ${c.feitas === 1 ? 'feita' : 'feitas'}` : 'Nada aqui ainda'}</p></div></div></header>
+    ${Object.entries(TRABALHOS).map(([k, n]) => [n, c.itens.filter(m => (m.target_value ? 'rotina' : m.kind) === k)]).filter(([, l]) => l.length).map(([n, l]) => `<section class="cartao trabalho"><h2>${n}</h2><ul>${l.map(m => linhaCasa(m, limite)).join('')}</ul></section>`).join('')}<button class="principal largo" data-a="nova-meta">Criar meta</button><button class="largo" data-a="nova-meta" data-v="comprar">Pôr na lista de compras</button>`
   const feitas = cs.reduce((n, x) => n + x.feitas, 0), dias = limite && diasAte(limite)
   return `${topo('Metas da casa', cs.length ? `${cs.length} ${cs.length > 1 ? 'cômodos' : 'cômodo'}` : '')}${abasMetas()}
     ${cs.length ? `<section class="geral"><p><b>${limite ? `Casa até ${curto(limite)}` : 'Casa toda'}</b><b>${feitas} de ${todas.length}</b></p><span class="barra"><i style="width:${Math.round(feitas / todas.length * 100)}%"></i></span>
       ${limite ? `<p><small>${dias > 1 ? `Faltam ${dias} dias` : dias === 1 ? 'Falta 1 dia' : dias === 0 ? 'O prazo é hoje' : 'O prazo já passou'}</small>${feitas < todas.length ? '<button data-a="postergar-casa">Postergar todas</button>' : ''}</p>` : ''}</section>
     <div class="quadros">${cs.map(x => { const f = x.itens.length - x.feitas; return `<button data-a="comodo" data-v="${esc(x.nome)}"><span class="anel" style="--p:${Math.round(x.feitas / x.itens.length * 100)}%"><span>${icone(desenhoDe(x.nome))}</span></span><b>${esc(x.nome)}</b><small>${f ? `${f > 1 ? 'Faltam' : 'Falta'} ${f}` : 'Tudo pronto'}</small></button>` }).join('')}</div>`
-      : '<p class="vazio grande">Nenhuma meta da casa ainda. Crie uma e escolha o cômodo.</p>'}${nova}`
+      : '<p class="vazio grande">Comece criando um cômodo, como Cozinha ou Quarto.</p>'}${novo}`
 }
 function telaPeriodo() {
   const semana = E.horizonte === 'semana', { de, ate, itens, atrasadas } = doPeriodo(E.metas, E.horizonte, E.refMeta), feitas = itens.filter(concluida).length
@@ -202,7 +232,7 @@ function telaPeriodo() {
     ${itens.length + atrasadas.length ? '' : `<p class="vazio grande">Nenhuma meta ${semana ? 'nesta semana' : 'neste mês'} ainda.</p>`}<button class="principal largo" data-a="nova-meta">Criar meta</button>`
 }
 function telaMetas() {
-  E.horizonte ??= E.metas.some(m => m.room) ? 'casa' : 'ano'
+  E.horizonte ??= 'casa'
   if (E.horizonte === 'casa') return telaCasa()
   if (E.horizonte !== 'ano' && E.horizonte !== 'longo') return telaPeriodo()
   const l = E.metas.filter(m => !m.room && m.horizon === E.horizonte && (E.horizonte === 'longo' || m.year === E.ano || (E.ano === Number(hoje().slice(0, 4)) && m.year < E.ano && progresso(m, E.tarefas) < 100)) && (E.area === 'todas' || m.area === E.area) && (E.esfera === 'tudo' || m.sphere === E.esfera))
@@ -221,21 +251,24 @@ function telaListas() {
   if (!l) return `${cabeca}<p class="vazio grande">Nenhuma lista ainda.</p>${nova}`
   const itens = falta(l), marcados = itens.filter(i => i.in_cart).length
   const compras = E.compras.filter(c => c.list_id === l.id).sort((a, b) => b.date.localeCompare(a.date))
+  const linha = i => `<li class="item ${i.in_cart ? 'feita' : ''}"><input type="checkbox" data-a="no-carrinho" data-id="${i.id}" ${i.in_cart ? 'checked' : ''} aria-label="Marcar ${esc(i.title)}"><button class="corpo" data-a="item" data-id="${i.id}"><b>${esc(i.title)}</b><small>${esc(i.quantity)}</small></button>${lixeira('list_items', i.id, `Excluir ${i.title}`)}</li>`
   return `${cabeca}<div class="escolha">${E.listas.map(x => `<button data-a="lista" data-id="${x.id}" aria-pressed="${x.id === l.id}">${esc(x.name)}${x.private ? icone('cadeado') : ''} <small>${falta(x).length}</small></button>`).join('')}${nova}</div>
     <section class="cartao"><div class="titulo"><h2>${esc(l.name)}</h2><button data-a="editar-lista" data-id="${l.id}">Editar</button>${lixeira('lists', l.id, `Excluir a lista ${l.name}`)}</div>
-      <form class="rapido" data-f="item"><input name="title" maxlength="120" placeholder="Adicionar item" aria-label="Item" autocomplete="off" required><input name="quantity" maxlength="40" placeholder="Qtd." aria-label="Quantidade ou detalhe" autocomplete="off"><button class="principal" aria-label="Adicionar">+</button></form>
-      ${itens.length ? `<ul>${itens.map(i => `<li class="item ${i.in_cart ? 'feita' : ''}"><input type="checkbox" data-a="no-carrinho" data-id="${i.id}" ${i.in_cart ? 'checked' : ''} aria-label="Marcar ${esc(i.title)}"><button class="corpo" data-a="item" data-id="${i.id}"><b>${esc(i.title)}</b><small>${esc(i.quantity)}</small></button>${lixeira('list_items', i.id, `Excluir ${i.title}`)}</li>`).join('')}</ul>` : '<p class="vazio">Nada pendente nesta lista.</p>'}
+      <form class="rapido" data-f="item"><input name="title" maxlength="120" placeholder="Adicionar item" aria-label="Item" autocomplete="off" required><input name="quantity" maxlength="40" placeholder="Qtd." aria-label="Quantidade ou detalhe" autocomplete="off"><button class="principal" aria-label="Adicionar">+</button>${l.home ? `<input class="onde" name="room" maxlength="40" list="comodos" placeholder="Cômodo (Cozinha, Quarto…)" aria-label="Cômodo" autocomplete="off" value="${esc(E.comodoItem)}">${listaComodos()}` : ''}</form>
+      ${itens.length ? l.home ? porComodo(itens).map(([n, x]) => `<div class="trabalho"><h2>${esc(n || 'Sem cômodo')}</h2><ul>${x.map(linha).join('')}</ul></div>`).join('') : `<ul>${itens.map(linha).join('')}</ul>` : '<p class="vazio">Nada pendente nesta lista.</p>'}
       <button class="principal largo" data-a="finalizar" ${marcados ? '' : 'disabled'}>Finalizar com nota fiscal${marcados ? ` (${marcados})` : ''}</button>
       <p class="nota">${marcados ? 'Tenha a nota em mãos: sem ela não dá para finalizar.' : 'Marque o que já comprou ou resolveu para finalizar.'}</p></section>
     ${compras.length ? `<section class="cartao"><h2>Notas guardadas</h2><ul>${compras.map(c => `<li class="compra"><button class="corpo" data-a="compra" data-id="${c.id}"><b>${esc(c.store)} · ${reais(c.total)}</b><small>${fmt(c.date, { day: 'numeric', month: 'short', year: 'numeric' })} · ${esc(pessoa(c.owner_id))} · ${esc(E.itens.filter(i => i.purchase_id === c.id).map(i => i.title).join(', '))}</small></button></li>`).join('')}</ul></section>` : ''}`
 }
+// Sugestões ao digitar o cômodo: os que a família já usa, em metas ou compras.
+const listaComodos = () => `<datalist id="comodos">${[...new Set([...E.metas, ...E.itens].map(x => x.room).filter(Boolean))].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`
 async function recarregarListas() { Object.assign(E, await api.listas()); desenhar() }
 function formLista(l) {
   abrir(l.id ? 'Editar lista' : 'Nova lista', 'lista', `<input type="hidden" name="id" value="${esc(l.id)}">${campo('Nome', `<input name="name" maxlength="40" value="${esc(l.name)}" placeholder="Farmácia, material escolar…" required>`)}
     ${!l.id || l.private ? `<label class="chave"><input type="checkbox" name="private" ${l.private ? 'checked' : ''}><span>Privada<small>Só você vê a lista e as notas dela</small></span></label>` : ''}`, { apagar: l.id && ['lists', l.id] })
 }
 function formItem(i) {
-  abrir('Item', 'item-editar', `<input type="hidden" name="id" value="${i.id}">${campo('Item', `<input name="title" maxlength="120" value="${esc(i.title)}" required>`)}${campo('Quantidade ou detalhe', `<input name="quantity" maxlength="40" value="${esc(i.quantity)}">`)}`, { apagar: ['list_items', i.id] })
+  abrir('Item', 'item-editar', `<input type="hidden" name="id" value="${i.id}">${campo('Item', `<input name="title" maxlength="120" value="${esc(i.title)}" required>`)}${campo('Quantidade ou detalhe', `<input name="quantity" maxlength="40" value="${esc(i.quantity)}">`)}${i.goal_id ? `<p class="nota">Este item veio de uma meta${i.room ? ` de ${esc(i.room)}` : ''}. Para mudar o nome ou o cômodo, abra a meta.</p>` : E.listas.find(l => l.id === i.list_id)?.home ? campo('Cômodo', `<input name="room" maxlength="40" list="comodos" autocomplete="off" value="${esc(i.room)}">${listaComodos()}`) : ''}`, { apagar: ['list_items', i.id] })
 }
 function formFinalizar(l = listaAtual(), itens = E.itens.filter(i => i.list_id === l.id && i.in_cart && !i.purchase_id)) {
   abrir('Finalizar compra', 'finalizar', `<input type="hidden" name="lista" value="${l.id}"><input type="hidden" name="itens" value="${itens.map(i => i.id).join()}">
@@ -292,6 +325,7 @@ function telaAjustes() {
     <section class="cartao"><h2>Aparência</h2><div class="cores" role="group" aria-label="Cor">${Object.entries(CORES).map(([k, [n, c]]) => `<button data-a="tema" data-c="cor" data-v="${k}" aria-pressed="${tema.cor === k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
       <div class="seg" role="group" aria-label="Modo">${Object.entries({ claro: 'Claro', escuro: 'Escuro', auto: 'Automático' }).map(([k, n]) => `<button data-a="tema" data-c="modo" data-v="${k}" aria-pressed="${tema.modo === k}">${n}</button>`).join('')}</div>
       <p class="nota">Vale só para este aparelho. No automático, segue o modo claro ou escuro do celular.</p></section>
+    ${cartaoTranca()}
     ${cartaoLembretes()}
     <section class="cartao"><h2>Google Agenda</h2><p>${E.google.conectado ? 'Conectada. Suas tarefas e as dos dois entram na sua agenda. Com os lembretes acima ligados, o Google não repete o aviso das tarefas.' : 'Conecte para ver suas tarefas também no Google Agenda. Cada um conecta a própria conta.'}</p>
       ${E.google.erro ? `<p class="erro-form">${esc(E.google.erro)}</p>` : ''}
@@ -344,7 +378,7 @@ function desenharCalendario() {
   c.hidden = false
 }
 function irParaMes(ref) {
-  const atual = escolha, { dias } = periodo('mes', ref), carregados = periodo(E.visao, E.dia).dias
+  const atual = escolha, { dias } = periodo('mes', ref), carregados = periodo(visaoAtual(), E.dia).dias
   atual.ref = ref
   desenharCalendario()
   if (carregados[0] <= dias[0] && carregados.at(-1) >= dias.at(-1)) { Object.assign(atual, { ocupado: E.ocupado, eventos: E.google.eventos }); return desenharCalendario() }
@@ -357,8 +391,10 @@ function formTarefa(t) {
   const metas = E.metas.filter(m => !m.done || m.id === t.goal_id)
   abrir(t.id ? 'Tarefa' : 'Nova tarefa', 'tarefa', `<input type="hidden" name="id" value="${esc(t.id)}"><input type="hidden" name="date" value="${t.date ?? ''}"><div data-calendario hidden></div><div data-resto>
     ${campo('O que é?', `<input name="title" maxlength="200" value="${esc(t.title)}" required>`)}
-    <div class="duplo"><div class="campo">Dia<button type="button" class="dia-escolhido" data-a="trocar-dia">${t.date ? diaPorExtenso(t.date) : ''}</button></div>${t.id ? '' : campo('Repetir', `<select name="repetir">${op('', 'Não repetir')}${op('dia', 'Todo dia')}${op('semana', 'Toda semana')}${op('mes', 'Todo mês')}</select>`)}</div>
-    ${t.id ? '' : `<div data-ate>${campo('Repetir até', '<input name="ate" type="date">')}<p class="nota" data-vezes></p></div>`}
+    <div class="duplo"><div class="campo">Dia<button type="button" class="dia-escolhido" data-a="trocar-dia">${t.date ? diaPorExtenso(t.date) : ''}</button></div>${t.series_id ? '' : campo('Repetir', `<select name="repetir">${op('', 'Não repetir')}${op('dia', 'Todo dia')}${op('semana', 'Toda semana')}${op('quinzena', 'Semana sim, semana não')}${op('mes', 'Todo mês')}</select>`)}</div>
+    ${t.slot ? `<p class="nota">Dia fixo: ${esc(t.slot)}. O nome que você escrever vale só para este dia.</p>` : ''}
+    ${t.series_id ? '' : `<div data-ate>${campo('Repetir até', '<input name="ate" type="date">')}<p class="nota" data-vezes></p>
+      <label class="chave"><input type="checkbox" name="vaga"><span>A atividade muda a cada vez<small>Dê um nome geral, como “Faxina”, e escolha o que fazer ao planejar a semana</small></span></label></div>`}
     <div class="duplo">${campo('Começa', `<input name="start_time" type="time" value="${t.start_time?.slice(0, 5) ?? ''}">`)}${campo('Termina (opcional)', `<input name="end_time" type="time" value="${t.end_time?.slice(0, 5) ?? ''}">`)}</div>
     <p class="erro-form" data-fim-errado hidden>O término precisa ser depois do início. Corrija ou apague o horário.</p>
     ${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', t.sphere)}${op('profissional', 'Profissional', t.sphere)}</select>`)}
@@ -370,7 +406,7 @@ function formTarefa(t) {
     ${campo('Anotações', `<textarea name="notes" rows="2" maxlength="2000">${esc(t.notes)}</textarea>`)}
     ${!t.id || t.owner_id === E.eu.id ? `<label class="chave"><input type="checkbox" name="private" ${t.private ? 'checked' : ''}><span>Privado<small>Só você vê</small></span></label>
     <label class="chave" data-ocupado><input type="checkbox" name="show_busy" ${t.show_busy ? 'checked' : ''}><span>Mostrar como "Ocupado"<small>A outra pessoa vê só o horário</small></span></label>` : ''}
-    ${t.series_id ? '<label class="chave"><input type="checkbox" name="proximas"><span>Mudar também as próximas<small>O dia de cada uma continua o mesmo</small></span></label>' : ''}`,
+    ${t.series_id ? `<label class="chave"><input type="checkbox" name="proximas"><span>Mudar também as próximas<small>${t.slot ? 'O dia e o nome de cada uma continuam os mesmos' : 'O dia de cada uma continua o mesmo'}</small></span></label>` : ''}`,
     { apagar: t.id && ['tasks', t.id, t.series_id && 'Apagar só esta'], travado: t.id && !podeTarefa(t),
       fim: `${t.series_id && podeTarefa(t) ? `<button type="button" class="perigo largo" data-a="apagar-serie" data-id="${t.id}">Apagar esta e as próximas</button>` : ''}</div>` })
   if (!t.date) abrirCalendario(E.aba === 'semana' ? E.dia : hoje())
@@ -381,7 +417,7 @@ function formMeta(m) {
     ${campo('Qual é a meta?', `<input name="title" maxlength="200" value="${esc(m.title)}" required>`)}
     <div class="duplo">${campo('De quem', `<select name="area">${Object.entries(AREAS).filter(([k]) => meu || k !== 'pessoal').map(([k, n]) => op(k, n, m.area)).join('')}</select>`)}${campo('Tipo', `<select name="sphere">${op('pessoal', 'Pessoal', m.sphere)}${op('profissional', 'Profissional', m.sphere)}</select>`)}</div>
     ${campo('Prazo', `<select name="horizon">${Object.entries({ semana: 'Da semana', casa: 'Da casa', mes: 'Do mês', ano: 'Do ano', longo: 'Longo prazo' }).map(([k, n]) => op(k, n, m.room || m.casa ? 'casa' : m.horizon)).join('')}</select>`)}
-    <div class="duplo" data-casa>${campo('Cômodo', `<input name="room" maxlength="40" list="comodos" autocomplete="off" placeholder="Cozinha, Quarto 2…" value="${esc(m.room)}"><datalist id="comodos">${[...new Set(E.metas.map(x => x.room).filter(Boolean))].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`)}${campo('Trabalho', `<select name="kind">${Object.entries(TRABALHOS).slice(1).map(([k, n]) => op(k, n, m.kind)).join('')}</select>`)}</div>
+    <div class="duplo" data-casa>${campo('Cômodo', `<input name="room" maxlength="40" list="comodos" autocomplete="off" placeholder="Cozinha, Quarto 2…" value="${esc(m.room)}">${listaComodos()}`)}${campo('Trabalho', `<select name="kind">${Object.entries(TRABALHOS).slice(1).map(([k, n]) => op(k, n, m.kind)).join('')}</select>`)}</div>
     <p class="nota" data-compra hidden>Entra sozinha na lista de itens para casa e fecha quando a compra é finalizada com a nota.</p>
     <div data-limite>${campo('Fazer até', `<input name="due" type="date" value="${m.due ?? ''}">`)}</div><div data-ano>${campo('Ano', `<input name="year" type="number" min="2000" max="2200" value="${m.year}" required>`)}</div>
     <p class="nota" data-casa-nota>Para virar rotina com o botão +1, preencha “Quero chegar a”.</p>
@@ -440,10 +476,16 @@ const novaTarefa = x => formTarefa({ title: '', sphere: 'pessoal', assignee_id: 
 
 // ---------- ações ----------
 const acoes = {
-  aba: b => { E.aba = b.dataset.v; E.comodo = null; desenhar(); scrollTo(0, 0); if (E.aba === 'resumo') return carregarResumo() },
+  'ligar-tranca': async () => { await ligarTranca('Planner da família'); desenhar(); avisar('Face ID ligado neste app') },
+  'desligar-tranca': () => { desligarTranca(); desenhar() },
+  aba: b => {
+    const antes = visaoAtual(); E.aba = b.dataset.v; E.comodo = null; desenhar(); scrollTo(0, 0)
+    return Promise.all([visaoAtual() !== antes && carregarPeriodo(), E.aba === 'resumo' && carregarResumo()])
+  },
+  planejar: b => { if (janela.open) janela.close(); if (E.aba !== 'semana') E.dia = hoje(); Object.assign(E, { esfera: 'tudo', quem: 'todos' }); return acoes.aba({ dataset: { v: 'planejar' } }) },
   resumo: b => { E.resumo.visao = b.dataset.v; desenhar(); $(`.resumo [data-v="${b.dataset.v}"]`).focus({ preventScroll: true }) },
   filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
-  mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(E.visao, E.dia, Number(b.dataset.v)); return carregarPeriodo() },
+  mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(visaoAtual(), E.dia, Number(b.dataset.v)); return carregarPeriodo() },
   visao: b => { E.visao = b.dataset.v; try { localStorage.setItem('agenda-visao', E.visao) } catch { /* só não lembra da escolha */ } return carregarPeriodo() },
   'escolher-dia': b => {
     const antes = periodo(E.visao, E.dia).de; E.dia = b.dataset.v
@@ -454,6 +496,7 @@ const acoes = {
   tema: b => { tema.mudar(b.dataset.c, b.dataset.v); desenhar() },
   criar: () => {
     janela.innerHTML = `<form><h2>Adicionar<button type="button" data-a="fechar" aria-label="Fechar">×</button></h2><div class="criar"><button type="button" data-a="nova-tarefa">${icone('semana')}Tarefa ou compromisso</button>
+      <button type="button" data-a="planejar">${icone('semana')}Planejar a semana</button>
       <button type="button" data-a="nova-meta">${icone('metas')}Meta</button><button type="button" data-a="ir-lista">${icone('listas')}Item de compra</button></div></form>`
     janela.showModal()
   },
@@ -471,6 +514,7 @@ const acoes = {
   tarefa: b => formTarefa(E.tarefas.find(t => t.id === b.dataset.id)),
   meta: b => formMeta(E.metas.find(m => m.id === b.dataset.id)),
   comodo: b => { E.comodo = b.dataset.v ?? null; desenhar(); scrollTo(0, 0) },
+  'novo-comodo': () => abrir('Novo cômodo', 'comodo', `${campo('Nome', '<input name="name" maxlength="40" placeholder="Cozinha, Quarto 2…" autocomplete="off" required>')}<p class="nota">Depois de salvar, crie a primeira meta. O cômodo fica guardado junto com ela.</p>`),
   'ref-meta': b => { E.refMeta = b.dataset.v === '0' ? hoje() : mover(E.horizonte, E.refMeta, Number(b.dataset.v)); desenhar() },
   postergar: b => formPostergar([E.metas.find(m => m.id === b.dataset.id)]),
   'postergar-casa': () => {
@@ -485,7 +529,7 @@ const acoes = {
   },
   'nova-meta': b => {
     const filho = b.dataset.filho, h = E.aba === 'metas' ? E.horizonte : 'ano', casa = h === 'casa', curta = h === 'semana' || h === 'mes', ano = Number(hoje().slice(0, 4))
-    formMeta({ title: '', casa, room: casa ? E.comodo ?? '' : '', kind: 'limpeza', due: casa ? prazoGeral(E.metas.filter(m => m.room && m.due >= hoje())) : curta ? periodo(h, E.refMeta).ate : null,
+    formMeta({ title: '', casa, room: casa ? E.comodo ?? '' : '', kind: b.dataset.v === 'comprar' ? 'comprar' : 'limpeza', due: casa ? prazoGeral(E.metas.filter(m => m.room && m.due >= hoje())) : curta ? periodo(h, E.refMeta).ate : null,
       area: filho ? 'filhos' : casa ? 'familia' : E.area === 'todas' ? 'pessoal' : E.area, child_id: filho, sphere: !casa && E.esfera === 'profissional' ? 'profissional' : 'pessoal',
       horizon: casa ? 'ano' : h, year: casa || curta ? ano : h === 'longo' ? E.ano + 5 : E.ano, notes: '', unit: '' })
   },
@@ -562,7 +606,7 @@ document.addEventListener('change', async ev => {
   if (ev.target.dataset.a !== 'feita') return
   const t = E.tarefas.find(x => x.id === ev.target.dataset.id), done = ev.target.checked
   try { await api.salvar('tasks', { id: t.id, done }); t.done = done; sincronizar() } catch (e) { erro(e) }
-  desenhar()
+  redesenhar()
 })
 const nulo = v => v === '' || v == null ? null : v
 const envios = {
@@ -577,16 +621,29 @@ const envios = {
     const t = { title: d.title.trim(), date: d.date, sphere: d.sphere, start_time: nulo(d.start_time), end_time: nulo(d.end_time), remind_min: d.remind_min === '' ? null : Number(d.remind_min),
       assignee_id: privado ? E.eu.id : nulo(d.assignee_id), goal_id: nulo(d.goal_id), child_id: nulo(d.child_id), notes: d.notes, private: privado, show_busy: privado && !!d.start_time && !!e.show_busy?.checked }
     if (t.end_time && t.end_time <= t.start_time) throw new Error('O horário de término precisa ser depois do início')
+    if (d.repetir && !(d.ate >= d.date && d.ate <= mover('mes', d.date, 12))) throw new Error('Escolha até quando repetir, no máximo 1 ano')
+    const dias = repeticoes(t.date, d.repetir, d.ate)
+    if (dias.length > 1) Object.assign(t, { series_id: crypto.randomUUID(), slot: d.vaga ? t.title : '' })
     if (d.id) {
-      const antes = E.tarefas.find(x => x.id === d.id), { date, ...campos } = t
-      await api.salvar('tasks', { id: d.id, ...t })
-      if (d.proximas) await api.salvarSerie(antes.series_id, antes.date, campos)
-    } else {
-      if (d.repetir && !(d.ate >= d.date && d.ate <= mover('mes', d.date, 12))) throw new Error('Escolha até quando repetir, no máximo 1 ano')
-      const dias = repeticoes(t.date, d.repetir, d.ate), series_id = dias.length > 1 ? crypto.randomUUID() : null
-      await api.inserirVarios('tasks', dias.map(date => ({ ...t, date, series_id })))
+      const antes = E.tarefas.find(x => x.id === d.id), { date, title, ...campos } = t
+      await api.salvar('tasks', { id: d.id, ...t }); dias.shift()
+      if (d.proximas) await api.salvarSerie(antes.series_id, antes.date, antes.slot ? campos : { title, ...campos })
     }
+    if (dias.length) await api.inserirVarios('tasks', dias.map(date => ({ ...t, date })))
     janela.close(); await recarregar(); sincronizar()
+  },
+  rapida: async (d, e) => {
+    const title = d.title.trim()
+    if (!title) return
+    const t = await api.salvar('tasks', { title, date: d.date, sphere: E.esfera === 'profissional' ? 'profissional' : 'pessoal', assignee_id: E.aba === 'planejar' && E.para === 'dois' ? null : E.eu.id, remind_min: 30 })
+    E.tarefas.push(t); if (e.title.value === d.title) e.title.value = ''
+    redesenhar(); sincronizar()
+  },
+  vaga: async (d, e) => {
+    const title = d.title.trim(), t = E.tarefas.find(x => x.id === d.id)
+    if (!title) return
+    Object.assign(t, await api.salvar('tasks', { id: d.id, title }))
+    e.title.value = ''; e.title.blur(); redesenhar(); sincronizar()
   },
   meta: async (d, e) => {
     const casa = d.horizon === 'casa', curta = d.horizon === 'semana' || d.horizon === 'mes', due = casa || curta ? nulo(d.due) : null
@@ -603,11 +660,12 @@ const envios = {
     janela.close(); avisar(`${ids.length > 1 ? `${ids.length} metas adiadas` : 'Meta adiada'} para ${d.due ? curto(d.due) : d.year}`); await recarregar()
   },
   filho: async d => { const f = { name: d.name.trim(), birth_date: nulo(d.birth_date), notes: d.notes }; await api.salvar('children', d.id ? { id: d.id, ...f } : f); janela.close(); await recarregar() },
+  comodo: d => { E.comodo = d.name.trim(); if (!E.comodo) throw new Error('Dê um nome ao cômodo'); janela.close(); desenhar(); scrollTo(0, 0) },
   item: async d => {
-    await api.salvar('list_items', { list_id: listaAtual().id, title: d.title.trim(), quantity: d.quantity.trim() })
+    await api.salvar('list_items', { list_id: listaAtual().id, title: d.title.trim(), quantity: d.quantity.trim(), ...(d.room != null && { room: E.comodoItem = d.room.trim() }) })
     await recarregarListas(); $('.rapido input')?.focus()
   },
-  'item-editar': async d => { await api.salvar('list_items', { id: d.id, title: d.title.trim(), quantity: d.quantity.trim() }); janela.close(); await recarregarListas() },
+  'item-editar': async d => { await api.salvar('list_items', { id: d.id, title: d.title.trim(), quantity: d.quantity.trim(), ...(d.room != null && { room: d.room.trim() }) }); janela.close(); await recarregarListas() },
   lista: async (d, e) => {
     const l = { name: d.name.trim(), private: !!e.private?.checked }
     E.lista = (await api.salvar('lists', d.id ? { id: d.id, ...l } : l)).id; janela.close(); await recarregarListas()
@@ -628,13 +686,16 @@ document.addEventListener('submit', async ev => {
   try { await envios[f.dataset.f](d, f.elements) } catch (e) { erro(e) } finally { b.disabled = false }
 })
 janela.addEventListener('click', e => { if (e.target === janela) janela.close() })
-document.addEventListener('visibilitychange', () => { if (!document.hidden && E.familia && !janela.open && !trocandoSenha && !$('.rapido input')?.value) recarregar().catch(erro) })
+document.addEventListener('visibilitychange', () => { if (!document.hidden && E.familia && !janela.open && !trocandoSenha && !$('.rapido input')?.value && !digitando()) recarregar().catch(erro) })
 
 // ---------- início ----------
 let trocandoSenha = false
 async function entrou(u) {
   if (E.eu?.id === u.id) return // o Supabase repete o aviso de login ao voltar para o app
+  await pedirTranca()
+  if (E.eu?.id === u.id) return
   E.eu = u
+  if (!api.demo) guardarLogin()
   const q = new URLSearchParams(location.search)
   if (q.has('state') && (q.has('code') || q.has('error'))) {
     history.replaceState(null, '', location.pathname)
@@ -644,10 +705,11 @@ async function entrou(u) {
   try { await recarregar() } catch (e) { E.eu = null; throw e }
   verAvisos().catch(console.warn)
 }
+vigiarTranca(async () => api.sair?.())
 api.aoMudar((ev, u) => {
   if (ev === 'PASSWORD_RECOVERY') { trocandoSenha = true; E.eu = u; return telaEntrar('nova') }
-  if (ev === 'SIGNED_OUT') return location.reload()
+  if (ev === 'SIGNED_OUT') { aoSairDaConta(); return location.reload() }
   if ((ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') && u && !trocandoSenha) entrou(u).catch(erro)
 })
 if ('serviceWorker' in navigator && !api.demo) navigator.serviceWorker.register('sw.js').catch(console.warn)
-api.sessao().then(u => trocandoSenha ? null : u ? (api.demo ? entrou(u) : null) : telaEntrar()).catch(e => { telaEntrar(); erro(e) })
+api.sessao().then(u => trocandoSenha ? null : u ? (api.demo ? entrou(u) : null) : telaEntrar()).catch(e => { if (semRede(e)) return esperarRede(app); telaEntrar(); erro(e) })
