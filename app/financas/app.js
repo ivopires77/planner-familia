@@ -1,6 +1,7 @@
 import { api } from './dados.js'
 import { data, hoje } from '../datas.js'
 import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from '../tranca.js'
+import { semRede, esperarRede, guardarLogin } from '../conexao.js'
 import { mesDe, somarMes, cent, lerValor, faturaDe, parcelar, soma, visto, resumo, fatura, faturas, vencimento, contasDoMes, usoDoLimite, guardado, grupos, parecido, sugestao, cartaoDe, planejar, orcamento, doMesmoNome, duvidas, criadas, semLoja, origem, semLugar, noOrcamento, tirarDe, lugares, categoriaDoLugar, pedaco, chave, jaLancados } from './contas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
@@ -637,6 +638,7 @@ async function entrou(u) {
   await pedirTranca()
   if (E.eu?.id === u.id) return
   E.eu = u
+  if (!api.demo) guardarLogin()
   try { await recarregar() } catch (e) { E.eu = null; throw e }
   lerSeVelho()
   if (podeAvisar() && !api.demo && Notification.permission === 'granted') navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { E.avisos = !!s; if (E.aba === 'ajustes') desenhar() }).catch(console.warn)
@@ -647,4 +649,4 @@ api.aoMudar((ev, u) => {
   if ((ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') && u) entrou(u).catch(erro)
 })
 if ('serviceWorker' in navigator && !api.demo) navigator.serviceWorker.register('../sw.js').catch(console.warn)
-api.sessao().then(u => u ? (api.demo ? entrou(u) : null) : telaEntrar()).catch(e => { telaEntrar(); erro(e) })
+api.sessao().then(u => u ? (api.demo ? entrou(u) : null) : telaEntrar()).catch(e => { if (semRede(e)) return esperarRede(app); telaEntrar(); erro(e) })
