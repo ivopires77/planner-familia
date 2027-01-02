@@ -68,7 +68,10 @@ export function traduzir({ tipo, transacoes, faturas = [], nome = '' }, desde, h
   const variasNoDia = new Set([...irmas.values()].filter(l => new Set(l.map(t => parcelas.get(t.id)[0])).size > 1).flat())
   // Parcelas que vêm todas com o dia da compra são espalhadas, uma por mês.
   const vemJuntas = t => parcelas.has(t.id) && (compraDe(t) ? compraDe(t) === diaBR(t.date) : datas.get(base(t)).size === 1 || variasNoDia.has(t))
-  const mesDe = t => { const m = t.creditCardMetadata ?? {}, d = diaBR(t.date); return vence.get(m.billId) ?? (m.billForecastDate ? somarMes(m.billForecastDate, ajuste) : somarMes(peloDia(d), vemJuntas(t) ? parcelas.get(t.id)[0] - 1 : 0)) }
+  // Última fatura fechada que já tem compras. O que ainda está pendente e fora dela só pode ser da seguinte, mesmo que o banco preveja outro mês.
+  const fechada = [...vence].filter(([id]) => transacoes.some(t => t.creditCardMetadata?.billId === id)).map(([, m]) => m).sort().at(-1)
+  const aberta = (t, mes) => fechada && t.status === 'PENDING' && !vence.has(t.creditCardMetadata?.billId) && mes <= fechada ? somarMes(fechada, 1) : mes
+  const mesDe = t => { const m = t.creditCardMetadata ?? {}, d = diaBR(t.date); return vence.get(m.billId) ?? aberta(t, m.billForecastDate ? somarMes(m.billForecastDate, ajuste) : somarMes(peloDia(d), vemJuntas(t) ? parcelas.get(t.id)[0] - 1 : 0)) }
   // Alguns bancos põem todas as parcelas futuras na próxima fatura. Fatura que já venceu fica como está.
   const vencidas = new Set(faturas.filter(f => diaBR(f.dueDate) < hoje).map(f => f.id))
   for (const l of irmas.values()) {
@@ -138,6 +141,12 @@ export function conciliar(guardadas, recebidas) {
     if (Object.keys(campos).some(k => k === 'amount' ? Number(g[k]) !== r[k] : (g[k] ?? null) !== (r[k] ?? null))) mudar.push({ id: g.id, ...campos, ...ignored && r.reason !== g.reason && !g.entry_id && { ignored }, ...voltou && { ignored: false } })
   }
   return { novas, mudar, apagar: [...apagar, ...sumidas.filter(s => !s.entry_id).map(s => s.id)] }
+}
+
+// Quando o banco muda a compra de fatura, o lançamento vai junto, menos se a pessoa já tinha escolhido outro mês.
+export function mudarDeFatura(guardadas, mudar) {
+  const porId = new Map(guardadas.map(g => [g.id, g]))
+  return mudar.flatMap(({ id, month }) => { const g = porId.get(id); return g?.entry_id && g.account === 'cartao' && month && month !== g.month ? [{ id: g.entry_id, de: g.month, month }] : [] })
 }
 
 // Texto do aviso no celular. Uma compra parcelada conta uma vez, e o que é antigo não vira novidade.

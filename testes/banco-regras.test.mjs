@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, criarBanco } from './banco.mjs'
-import { traduzir, casar, conciliar } from '../supabase/functions/banco/nucleo.js'
+import { traduzir, casar, conciliar, mudarDeFatura } from '../supabase/functions/banco/nucleo.js'
 import { sugestao, cartaoDe, semLoja, pedaco, eventual, regraDe, resumo } from '../app/financas/contas.js'
 const tx = (id, o = {}) => ({ id, accountId: 'k', description: 'Loja', amount: 10, type: 'DEBIT', status: 'POSTED', date: '2026-12-10T03:00:00.000Z', category: '', ...o })
 const conta = (l, accountId = 'k') => traduzir({ tipo: 'BANK', nome: 'Conta 12345-6', transacoes: l.map(x => ({ ...x, accountId })) }, '2026-12-01')
@@ -82,4 +82,14 @@ test('parcelas futuras que o banco põe todas na próxima fatura são espalhadas
   const juntas = [1, 2].map(n => p('2026-11-07', n, { billId: 'f' }))
   assert.deepEqual(ver(juntas), { '11-07-1': '2026-12', '11-07-2': '2026-12' })
   assert.deepEqual(ver(juntas, [{ id: 'f', dueDate: '2027-01-07T03:00:00.000Z' }]), { '11-07-1': '2027-01', '11-07-2': '2027-02' })
+})
+
+test('fatura fechada: compra pendente vai para a seguinte, e o lançamento acompanha o banco', () => {
+  const f = [{ id: 'dez', dueDate: '2026-12-05T03:00:00Z' }, { id: 'jan', dueDate: '2027-01-05T03:00:00Z' }]
+  const t = (id, dia, status, meta) => ({ id, accountId: 'k', description: 'LOJA ' + id, amount: 10, type: 'DEBIT', status, date: dia + 'T15:00:00Z', creditCardMetadata: meta })
+  const l = [t('a', '2026-11-20', 'POSTED', { billId: 'dez' }), t('b', '2026-12-28', 'POSTED', { billId: 'jan' }), t('c', '2026-12-30', 'PENDING', { billForecastDate: '2027-01-01' }), t('d', '2027-01-03', 'PENDING', { billForecastDate: '2027-02-01' })]
+  const ver = faturas => Object.fromEntries(traduzir({ tipo: 'CREDIT', transacoes: l, faturas }, '2026-12-01', '2027-01-02').map(x => [x.bank_id, x.month]))
+  assert.deepEqual(ver(f), { a: '2026-12-01', b: '2027-01-01', c: '2027-02-01', d: '2027-02-01' })
+  const g = (id, o = {}) => ({ id, entry_id: 'e' + id, account: 'cartao', month: '2026-12-01', ...o })
+  assert.deepEqual(mudarDeFatura([g('1'), g('2', { entry_id: null }), g('3', { account: 'conta' }), g('4')], [...['1', '2', '3'].map(id => ({ id, month: '2027-01-01' })), { id: '4', month: '2026-12-01' }]), [{ id: 'e1', de: '2026-12-01', month: '2027-01-01' }])
 })

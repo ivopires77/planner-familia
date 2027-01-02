@@ -1,6 +1,6 @@
 // Lê as compras de cada pessoa na Pluggy. Só leitura: aqui não existe pagamento nem Pix.
 import { createClient } from 'npm:@supabase/supabase-js@2.121.0'
-import { traduzir, casar, conciliar, lerChaves, lerItens, textoAviso, letras, montarOrcamento } from './nucleo.js'
+import { traduzir, casar, conciliar, mudarDeFatura, lerChaves, lerItens, textoAviso, letras, montarOrcamento } from './nucleo.js'
 import { novaChave, publica, pedido } from './aviso.js'
 
 const env = (n: string) => (Deno.env.get(n) ?? '').trim()
@@ -63,6 +63,7 @@ async function atualizar(dono: any) {
   for (let i = 0; ; i += 1000) { const p = ok(await db.from('fin_bank').select('*').eq('owner_id', quem).order('id').range(i, i + 999)); guardadas.push(...p); if (p.length < 1000) break }
   const { novas, mudar, apagar } = conciliar(guardadas, recebidas)
   for (const { id, ...x } of mudar) ok(await db.from('fin_bank').update(x).eq('id', id).eq('owner_id', quem))
+  for (const { id, de, month } of mudarDeFatura(guardadas, mudar)) ok(await db.from('fin_entries').update({ month }).eq('id', id).eq('owner_id', quem).eq('month', de))
   for (let i = 0; i < apagar.length; i += 100) ok(await db.from('fin_bank').delete().eq('owner_id', quem).is('entry_id', null).in('id', apagar.slice(i, i + 100)))
   if (novas.length) ok(await db.from('fin_bank').upsert(novas.map((n: any) => ({ ...n, owner_id: quem })), { onConflict: 'owner_id,bank_id', ignoreDuplicates: true }))
   ok(await db.from('fin_bank_owners').update({ synced_at: new Date().toISOString() }).eq('user_id', quem))
