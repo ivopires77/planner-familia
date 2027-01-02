@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { A, B, C, criarBanco } from './banco.mjs'
 import { planejar } from '../supabase/functions/agenda/nucleo.js'
-import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento, tirarDe, semLugar, lugares, categoriaDoLugar, mesDaCompra, faturas } from '../app/financas/contas.js'
+import { faturaDe, parcelar, lerValor, vencimento, resumo, contasDoMes, usoDoLimite, somarMes, planoDeDividas, orcamento, tirarDe, semLugar, lugares, categoriaDoLugar, mesDaCompra, faturas, fixasNoCartao } from '../app/financas/contas.js'
 let como, fam
 const um = async (u, sql, p) => (await como(u, sql, p))[0]
 const lancar = (u, x) => um(u, `insert into fin_entries(${Object.keys(x)}) values(${Object.keys(x).map((_, i) => `$${i + 1}`)}) returning *`, Object.values(x))
@@ -182,4 +182,18 @@ test('tirar do orçamento guarda os meses passados', () => {
   assert.equal(tirarDe({ first_month: '2026-12-01' }, '2027-01-01'), '2026-12-01')
   assert.equal(tirarDe({ first_month: '2026-10-01' }, '2027-02-01'), '2027-01-01')
   assert.equal(tirarDe({ first_month: '2027-01-01' }, '2027-01-01'), null)
+})
+
+test('contas fixas do cartão: contam na fatura aberta até a cobrança chegar', () => {
+  const jan = '2027-01-01', fev = '2027-02-01', c = { id: 'c', name: 'N', closing_day: 30, due_day: 5, shared: false }
+  const e = (id, title, amount, date, month, o = {}) => ({ id, kind: 'gasto', title, amount, date, month, card_id: 'c', part: 1, parts: 1, category: 'Lazer', shared: false, ...o })
+  const b = (id, title, amount, history, o = {}) => ({ id, title, amount, category: 'Lazer', first_month: '2026-12-01', last_month: null, shared: false, history, ...o }), h = (nome, valor) => ({ dia: '2026-10-05', nome, valor })
+  const d = { cartoes: [c], faturas: [], contas: [], banco: [], lancamentos: [e('1', 'FILMES ONLINE SAO PAULO', 30, '2026-12-08', jan), e('2', 'TELEFONE X', 50, '2026-12-05', jan), e('3', 'TELEFONE X', 70, '2026-12-05', jan), e('4', 'BOLETO NET', 99, '2026-12-05', jan, { card_id: null }), e('5', 'MERCADO', 80, '2026-12-30', fev)],
+    orcamentos: [b('f', 'Filmes', 31, [h('FILMES ONLINE BRA', 31)]), b('t1', 'Linha 1', 50, [h('TELEFONE X', 50)]), b('t2', 'Linha 2', 70, [h('TELEFONE X', 70)], { last_month: jan }), b('n', 'Net', 99, [h('BOLETO NET', 99)]), b('m', 'Mercado', 500, [])] }
+  const ver = (x, m, dia = '2027-01-02') => fixasNoCartao(x, m, 'tudo', dia).map(y => [y.id, y.valor])
+  assert.deepEqual([ver(d, jan), ver(d, fev), ver(d, fev, '2027-01-30')], [[], [['f', 3100], ['t1', 5000]], []])
+  const o = orcamento(d, fev, 'tudo', jan, '2027-01-02')
+  assert.deepEqual([o.gastou, o.previsto, o.categorias[0].gasto, o.sobra], [16100, 8100, 16100, -68000])
+  const veio = { ...d, lancamentos: [...d.lancamentos, e('6', 'FILMES ONLINE SAO PAULO', 32, '2027-01-08', fev)] }
+  assert.deepEqual([ver(veio, fev), orcamento(veio, fev, 'tudo', jan, '2027-01-02').gastou], [[['t1', 5000]], 16200])
 })

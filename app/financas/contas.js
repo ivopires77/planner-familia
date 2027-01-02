@@ -99,10 +99,25 @@ export function planoDeDividas(d, quem) {
   return { lista, total: somar('total'), pago: somar('pago'), falta: somar('falta'), cheio: lista.reduce((t, x) => t + (x.quitada ? 0 : cent(x.full_amount)), 0), proxima: lista.find(x => !x.quitada) }
 }
 
+// Contas fixas do orçamento que vêm no cartão e ainda vão cair na fatura de m, que ainda não fechou.
+// A cobrança é reconhecida pelo nome que o banco deu na compra que serviu de base e por um valor parecido.
+export function fixasNoCartao(d, m, quem, dia) {
+  const fontes = foraDoResumo(d), abertos = new Set(d.cartoes.filter(c => faturaDe(dia, c) <= m).map(c => c.id)), inicio = s => letras(s).slice(0, 9)
+  const l = d.lancamentos.filter(x => x.card_id && x.kind === 'gasto' && visto(quem, x) && !x.hidden && !fontes.has(x.id)).map(x => ({ x, nome: inicio(origem(d, x)?.title ?? x.title) })).sort((a, b) => b.x.date.localeCompare(a.x.date))
+  const igual = (h, { x, nome }) => inicio(h.nome) === nome && Math.abs(x.amount - h.valor) <= h.valor * .15
+  return (d.orcamentos ?? []).filter(x => visto(quem, x) && x.history?.length && x.first_month <= m && (!x.last_month || m <= x.last_month)).flatMap(x => {
+    const dele = l.filter(y => x.history.some(h => igual(h, y))), card_id = dele[0]?.x.card_id, caiu = soma(dele.filter(y => y.x.month === m).map(y => y.x))
+    // Perto do valor de costume, já caiu por inteiro.
+    return abertos.has(card_id) && caiu < cent(x.amount) * .85 ? [{ id: x.id, title: x.title, category: x.category, card_id, valor: cent(x.amount) - caiu }] : []
+  })
+}
+
 // Orçado e gasto lado a lado, por categoria. Vale o mês do pagamento: compra no cartão conta no mês em que a fatura vence.
-export function orcamento(d, m, quem, agora = m) {
+export function orcamento(d, m, quem, agora = m, dia) {
   const itens = (d.orcamentos ?? []).filter(x => visto(quem, x) && x.first_month <= m && (!x.last_month || m <= x.last_month)).sort((a, b) => cent(b.amount) - cent(a.amount) || a.title.localeCompare(b.title))
-  const r = resumo(d, m, quem, agora), gasto = new Map(r.pagos), nomes = [...new Set(itens.map(x => x.category))]
+  const r = resumo(d, m, quem, agora), gasto = new Map(r.pagos), fixas = dia ? fixasNoCartao(d, m, quem, dia) : [], previsto = fixas.reduce((t, x) => t + x.valor, 0), nomes = [...new Set(itens.map(x => x.category))]
+  // O que ainda vai cair na fatura já ocupa o orçamento; quando a cobrança chega, ela toma o lugar.
+  for (const x of fixas) gasto.set(x.category, (gasto.get(x.category) ?? 0) + x.valor)
   const categorias = nomes.map(c => { const l = itens.filter(x => x.category === c); return { nome: c, itens: l, orcado: soma(l), gasto: gasto.get(c) ?? 0 } }).sort((a, b) => b.orcado - a.orcado)
   const entradas = r.entrou + r.previsto, parte = m >= agora && quem !== 'casa' ? Number(d.parteDividas?.[0]?.percent ?? 0) : 0
   const dividas = { percentual: parte, valor: Math.round(entradas * parte / 100), destinos: [] }, orcado = soma(itens) + dividas.valor
@@ -113,7 +128,7 @@ export function orcamento(d, m, quem, agora = m) {
     dividas.destinos.push({ ...x, valor }); resta -= valor
   }
   dividas.resto = resta
-  return { itens, categorias, fora: r.pagos.filter(([c]) => !nomes.includes(c)), dividas, orcado, gastou: r.saiu, entradas, sobra: entradas - orcado }
+  return { itens, categorias, fora: r.pagos.filter(([c]) => !nomes.includes(c)), dividas, orcado, gastou: r.saiu + previsto, fixas, previsto, entradas, sobra: entradas - orcado }
 }
 
 export function noOrcamento(d, id) { const x = d.orcamentos.find(k => k.id === id); if (!x) throw new Error('Este item não existe mais. Atualize a tela.'); return x }
