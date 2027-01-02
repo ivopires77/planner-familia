@@ -1,7 +1,7 @@
 import { api } from './dados.js'
 import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from './tranca.js'
 import { semRede, esperarRede, guardarLogin } from './conexao.js'
-import { iso, data, somar, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, porComodo, doPeriodo, adiar, repeticoes, ateSugerido, aEscolher } from './datas.js'
+import { iso, data, somar, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, porComodo, doPeriodo, adiar, repeticoes, ateSugerido, aEscolher, resumir } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -15,7 +15,8 @@ const HORIZONTES = { semana: 'Semana', casa: 'Casa', mes: 'Mês', ano: 'Ano', lo
 const app = $('#app'), janela = $('#janela')
 
 const E = { eu: null, aba: 'semana', para: 'eu', avisos: false, filtros: false, dia: hoje(), visao: 'mes', esfera: 'tudo', quem: 'todos', area: 'todas', ano: Number(hoje().slice(0, 4)), horizonte: null, comodo: null, comodoItem: '', refMeta: hoje(),
-  familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] } }
+  familia: null, pessoas: [], filhos: [], metas: [], tarefas: [], listas: [], itens: [], compras: [], lista: null, ocupado: [], google: { conectado: false, eventos: [] },
+  resumo: { visao: 'dia', eventos: [], estado: 'lendo' } }
 
 try { const v = localStorage.getItem('agenda-visao'); if (['dia', 'semana', 'mes'].includes(v)) E.visao = v } catch { /* sem armazenamento: começa no mês */ }
 
@@ -47,7 +48,7 @@ const erro = e => { console.error(e); avisar(TRADUZ.find(([r]) => r.test(e.messa
 async function recarregar() {
   Object.assign(E, await api.carregar())
   if (!E.familia) return telaFamilia()
-  await carregarPeriodo()
+  await Promise.all([carregarPeriodo(), E.aba === 'resumo' && carregarResumo()])
 }
 let pedido = 0
 async function carregarPeriodo() {
@@ -62,6 +63,15 @@ async function carregarPeriodo() {
     E.google = g; redesenhar()
   } catch (e) { console.warn(e) }
 }
+// O Resumo é sempre de hoje, então lê o Google à parte do período aberto na Agenda. A grade do mês já inclui a semana inteira.
+let pedidoResumo = 0
+async function carregarResumo() {
+  const n = ++pedidoResumo, { dias } = periodo('mes', hoje()), chegou = x => { if (n === pedidoResumo) { Object.assign(E.resumo, x); if (E.aba === 'resumo') desenhar() } }
+  try {
+    const g = await api.agenda({ acao: 'eventos', de: data(dias[0]).toISOString(), ate: data(somar(dias.at(-1), 1)).toISOString() })
+    chegou({ eventos: g.eventos, estado: g.erro ? 'erro' : 'ok' })
+  } catch (e) { console.warn(e); chegou({ estado: 'erro' }) }
+}
 let espera
 function sincronizar() {
   clearTimeout(espera)
@@ -72,7 +82,7 @@ function sincronizar() {
 // ---------- telas ----------
 const topo = (titulo, sub, filtros) => `<header><div><h1>${titulo}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="icones">${filtros == null ? '' : `<button data-a="filtros" aria-label="Filtros" aria-expanded="${E.filtros}">${icone('filtro')}${filtros ? `<span class="conta">${filtros}</span>` : ''}</button>`}
   <button data-a="aba" data-v="ajustes" aria-label="Ajustes" ${E.aba === 'ajustes' ? 'aria-current="page"' : ''}>${icone('ajustes')}</button></div></header>`
-const telas = () => ({ semana: telaAgenda, planejar: telaPlanejar, metas: telaMetas, listas: telaListas, filhos: telaFilhos, ajustes: telaAjustes })[E.aba]()
+const telas = () => ({ resumo: telaResumo, semana: telaAgenda, planejar: telaPlanejar, metas: telaMetas, listas: telaListas, filhos: telaFilhos, ajustes: telaAjustes })[E.aba]()
 // Enquanto a pessoa escreve, troca só as listas: refazer a tela apagaria o texto e fecharia o teclado.
 const digitando = () => !!document.activeElement?.closest('.rapida') || [...document.querySelectorAll('.rapida input')].some(i => i.value)
 function redesenhar() {
@@ -87,9 +97,10 @@ function desenhar() {
   const aba = (k, n) => `<button data-a="aba" data-v="${k}" ${k === (E.aba === 'planejar' ? 'semana' : E.aba) ? 'aria-current="page"' : ''}>${icone(k)}<span>${n}</span></button>`
   app.innerHTML = `${api.demo ? `<div class="demo">Demonstração · vendo como <b>${esc(pessoa(E.eu.id))}</b> <button data-a="trocar">Trocar pessoa</button></div>` : ''}
     <main>${telas()}</main>
-    <nav>${aba('semana', 'Agenda')}${aba('metas', 'Metas')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button>${aba('listas', 'Listas')}${aba('filhos', 'Filhos')}</nav>`
+    <nav>${aba('resumo', 'Resumo')}${aba('semana', 'Agenda')}${aba('metas', 'Metas')}<button class="mais" data-a="criar" aria-label="Adicionar">${icone('mais')}</button>${aba('listas', 'Listas')}${aba('filhos', 'Filhos')}</nav>`
 }
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
+  resumo: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 12.5h8M8 16h4"/>',
   semana: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   metas: '<path d="M5 21V4M5 5h13l-3 4 3 4H5"/>', filhos: '<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>',
   listas: '<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/>',
@@ -106,11 +117,11 @@ const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${{
   cadeado: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' }[k]}</svg>`
 const filtro = (nome, ops) => `<div class="seg" role="group">${Object.entries(ops).map(([k, v]) => `<button data-a="filtro" data-c="${nome}" data-v="${k}" aria-pressed="${E[nome] === k}">${v}</button>`).join('')}</div>`
 
-function itensDoDia(d, { ocupado, eventos } = { ocupado: E.ocupado, eventos: E.google.eventos }) {
-  const passa = t => (E.esfera === 'tudo' || t.sphere === E.esfera) && (E.quem === 'todos' || !t.assignee_id || t.assignee_id === E.eu.id)
-  return [...E.tarefas.filter(t => t.date === d && passa(t)).map(t => ({ h: t.start_time ?? '', x: linhaTarefa(t), n: t.title, c: cor(t.assignee_id), feita: t.done, tarefa: true })),
-    ...(E.quem === 'todos' && E.esfera === 'tudo' ? ocupado.filter(o => o.date === d).map(o => ({ h: o.start_time, n: 'Ocupado', c: cor(o.user_id), x: `<li class="item ocupado ${cor(o.user_id)}"><i></i><div><b>Ocupado</b><small>${hora(o)} · ${esc(pessoa(o.user_id))}</small></div></li>` })) : []),
-    ...(E.esfera === 'tudo' ? eventos.filter(g => noDia(g, d)).map(g => ({ h: g.dia_todo ? '' : horaLocal(g.inicio), n: g.titulo, c: 'google', x: `<li class="item google"><i></i><div><b>${esc(g.titulo)}</b><small>${g.dia_todo ? 'Dia todo' : horaLocal(g.inicio)} · Google Agenda, só você vê</small></div></li>` })) : [])]
+function itensDoDia(d, { ocupado, eventos } = { ocupado: E.ocupado, eventos: E.google.eventos }, { esfera, quem } = E) {
+  const passa = t => (esfera === 'tudo' || t.sphere === esfera) && (quem === 'todos' || !t.assignee_id || t.assignee_id === E.eu.id)
+  return [...E.tarefas.filter(t => t.date === d && passa(t)).map(t => ({ h: t.start_time ?? '', x: linhaTarefa(t), id: t.id, n: t.title, c: cor(t.assignee_id), feita: t.done, tarefa: true })),
+    ...(quem === 'todos' && esfera === 'tudo' ? ocupado.filter(o => o.date === d).map(o => ({ h: o.start_time, n: 'Ocupado', c: cor(o.user_id), x: `<li class="item ocupado ${cor(o.user_id)}"><i></i><div><b>Ocupado</b><small>${hora(o)} · ${esc(pessoa(o.user_id))}</small></div></li>` })) : []),
+    ...(esfera === 'tudo' ? eventos.filter(g => noDia(g, d)).map(g => ({ h: g.dia_todo ? '' : horaLocal(g.inicio), id: `${g.inicio} ${g.titulo}`, n: g.titulo, c: 'google', passou: g.dia_todo ? g.fim <= hoje() : new Date(g.fim) < new Date(), x: `<li class="item google"><i></i><div><b>${esc(g.titulo)}</b><small>${g.dia_todo ? 'Dia todo' : horaLocal(g.inicio)} · Google Agenda, só você vê</small></div></li>` })) : [])]
     .sort((x, y) => x.h.localeCompare(y.h))
 }
 const nomesDias = dias => `<div class="nomes" aria-hidden="true">${dias.slice(0, 7).map(d => `<span>${fmt(d, { weekday: 'short' }).replace('.', '')}</span>`).join('')}</div>`
@@ -146,6 +157,22 @@ function telaPlanejar() {
     ${E.pessoas.length > 1 ? `<div class="barra-topo"><span>Quem vai fazer</span>${filtro('para', { eu: 'Eu', dois: 'Os dois' })}</div>` : ''}
     ${passados.length && futuros.length ? `<details class="passados"><summary>Dias que já passaram</summary>${passados.map(dia).join('')}</details>` : passados.map(dia).join('')}
     <div class="semana">${futuros.map(dia).join('')}</div>`
+}
+function telaResumo() {
+  const h = hoje(), { visao, eventos, estado } = E.resumo
+  const ver = v => { const { de, ate, dias } = periodo(v, h); return { de, ate, ...resumir(dias.filter(d => d >= de && d <= ate).map(d => ({ d, itens: itensDoDia(d, { ocupado: [], eventos }, { esfera: 'tudo', quem: 'eu' }) })), h) } }
+  const r = { dia: ver('dia'), semana: ver('semana'), mes: ver('mes') }, atual = r[visao]
+  const dias = v => `${fmt(r[v].de, { day: '2-digit', month: '2-digit' })} a ${fmt(r[v].ate, { day: '2-digit', month: '2-digit' })}`
+  const quadro = (v, n, quando) => `<button data-a="resumo" data-v="${v}" aria-pressed="${v === visao}"><span>${n}</span><b>${r[v].total ? r[v].falta || '✓' : '–'}</b><small>${r[v].falta ? 'a fazer' : r[v].total ? 'Tudo feito' : 'Livre'}</small><small>${quando}</small></button>`
+  const lista = l => `<ul>${l.map(x => x.x).join('')}</ul>`
+  const comData = l => lista(l.map(x => ({ x: x.x.replace('<small>', `<small>${fmt(x.d, { weekday: 'short', day: 'numeric', month: 'short' })} · `) })))
+  return `${topo('Resumo', 'Seus compromissos e tarefas')}
+    <div class="resumo" role="group" aria-label="Ver por">${quadro('dia', 'Hoje', fmt(h, { day: '2-digit', month: '2-digit' }))}${quadro('semana', 'Semana', dias('semana'))}${quadro('mes', 'Mês', fmt(h, { month: 'long' }))}</div>
+    ${estado === 'erro' ? '<p class="nota aviso-resumo">Não consegui ler o Google Agenda agora. O que está só lá não aparece aqui.</p>' : ''}
+    ${atual.atrasadas.length ? `<section class="cartao dia"><h2><span>Ficou para trás</span></h2>${comData(atual.atrasadas)}</section>` : ''}
+    ${atual.frente.map(({ d, itens }) => `<section class="cartao dia"><h2><span>${d === h ? 'Hoje, ' : d === somar(h, 1) ? 'Amanhã, ' : ''}${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</span>${d === h ? `<button data-a="nova-tarefa" data-v="${d}">+ Tarefa</button>` : ''}</h2>${itens.length ? lista(itens) : '<p class="vazio">Dia livre</p>'}</section>`).join('')}
+    ${visao !== 'dia' && atual.frente.length < 2 ? `<p class="vazio">Nada mais marcado até ${fmt(atual.ate, { weekday: 'long', day: 'numeric', month: 'long' })}.</p>` : ''}
+    ${atual.passou.length ? `<details class="cartao dia"><summary>Já passou (${atual.passou.length})</summary>${comData(atual.passou)}</details>` : ''}`
 }
 const horaLocal = s => new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const noDia = (g, d) => g.dia_todo ? g.inicio <= d && d < g.fim : iso(new Date(g.inicio)) === d
@@ -453,9 +480,10 @@ const acoes = {
   'desligar-tranca': () => { desligarTranca(); desenhar() },
   aba: b => {
     const antes = visaoAtual(); E.aba = b.dataset.v; E.comodo = null; desenhar(); scrollTo(0, 0)
-    if (visaoAtual() !== antes) return carregarPeriodo()
+    return Promise.all([visaoAtual() !== antes && carregarPeriodo(), E.aba === 'resumo' && carregarResumo()])
   },
   planejar: b => { if (janela.open) janela.close(); if (E.aba !== 'semana') E.dia = hoje(); Object.assign(E, { esfera: 'tudo', quem: 'todos' }); return acoes.aba({ dataset: { v: 'planejar' } }) },
+  resumo: b => { E.resumo.visao = b.dataset.v; desenhar(); $(`.resumo [data-v="${b.dataset.v}"]`).focus({ preventScroll: true }) },
   filtro: b => { E[b.dataset.c] = b.dataset.v; desenhar() },
   mover: b => { E.dia = b.dataset.v === '0' ? hoje() : mover(visaoAtual(), E.dia, Number(b.dataset.v)); return carregarPeriodo() },
   visao: b => { E.visao = b.dataset.v; try { localStorage.setItem('agenda-visao', E.visao) } catch { /* só não lembra da escolha */ } return carregarPeriodo() },
