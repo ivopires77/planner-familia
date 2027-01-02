@@ -1,5 +1,6 @@
 import { api } from './dados.js'
 import { pedirTranca, vigiarTranca, aoSairDaConta, ligarTranca, desligarTranca, cartaoTranca } from './tranca.js'
+import { semRede, esperarRede, guardarLogin } from './conexao.js'
 import { iso, data, somar, hoje, idade, progresso, periodo, mover, concluida, comodos, partes, diasAte, prazoGeral, porComodo, doPeriodo, adiar, repeticoes, ateSugerido, aEscolher } from './datas.js'
 
 const $ = (s, r = document) => r.querySelector(s)
@@ -666,6 +667,7 @@ async function entrou(u) {
   await pedirTranca()
   if (E.eu?.id === u.id) return
   E.eu = u
+  if (!api.demo) guardarLogin()
   const q = new URLSearchParams(location.search)
   if (q.has('state') && (q.has('code') || q.has('error'))) {
     history.replaceState(null, '', location.pathname)
@@ -682,4 +684,4 @@ api.aoMudar((ev, u) => {
   if ((ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') && u && !trocandoSenha) entrou(u).catch(erro)
 })
 if ('serviceWorker' in navigator && !api.demo) navigator.serviceWorker.register('sw.js').catch(console.warn)
-api.sessao().then(u => trocandoSenha ? null : u ? (api.demo ? entrou(u) : null) : telaEntrar()).catch(e => { telaEntrar(); erro(e) })
+api.sessao().then(u => trocandoSenha ? null : u ? (api.demo ? entrou(u) : null) : telaEntrar()).catch(e => { if (semRede(e)) return esperarRede(app); telaEntrar(); erro(e) })
